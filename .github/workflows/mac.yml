@@ -1,7 +1,7 @@
 name: GitPulse macOS
 on:
   push:
-    branches: [main, build/gitpulse-1.1]
+    branches: [main]
     paths: ['**.swift', 'build.sh', 'Icon.png', '.github/workflows/mac.yml']
   workflow_dispatch:
 permissions:
