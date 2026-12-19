@@ -41,7 +41,7 @@ enum Command {
     private var cache:[Int:(Date,[Job])] = [:]
     private var savedKey:String { "repo."+account }
     var valid:Bool {
-        client.range(of:"^[A-Za-z0-9._-]{10,32}$",options:.regularExpression) != nil
+        client.trimmingCharacters(in:.whitespacesAndNewlines).range(of:"^[A-Za-z0-9._-]{10,32}$",options:.regularExpression) != nil
     }
     func restore() {
         do { if let token = try Vault.read() { connect(token) } }
@@ -61,7 +61,8 @@ enum Command {
     }
     func login() {
         guard valid, !loggingIn else { return }
-        let id = client
+        let id = client.trimmingCharacters(in:.whitespacesAndNewlines)
+        client = id
         UserDefaults.standard.set(id,forKey:"clientID")
         error = ""
         loggingIn = true

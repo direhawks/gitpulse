@@ -31,7 +31,7 @@ struct Panel: View {
             HStack {
                 if m.busy || m.sending { ProgressView().controlSize(.small) }
                 if let date = m.updated { Text("Opdateret "+date.formatted(date:.omitted,time:.standard)) }
-                else { Text("GitPulse 1.0") }
+                else { Text("GitPulse 1.1") }
                 Spacer()
                 if !m.account.isEmpty {
                     Button { m.refresh(reload:true) } label: { Image(systemName:"arrow.clockwise") }

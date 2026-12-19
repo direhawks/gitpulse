@@ -98,22 +98,60 @@ struct GitHub {
         decoder.dateDecodingStrategy = .iso8601
         return try decoder.decode(T.self,from:data)
     }
-    static func request(_ address: String, token: String = "", method: String = "GET",
-                        body: [String:String]? = nil) async throws -> Data {
+    static func makeRequest(_ address: String, token: String = "", method: String = "GET",
+                        body: [String:String]? = nil) throws -> URLRequest {
         guard let url = URL(string: address), url.scheme == "https",
               url.host == (token.isEmpty ? "github.com" : "api.github.com") else { throw Problem("Ugyldig adresse.") }
         var req = URLRequest(url:url,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:20)
         req.httpMethod = method
-        req.setValue("GitPulse/1.0",forHTTPHeaderField:"User-Agent")
+        req.setValue("GitPulse/1.1",forHTTPHeaderField:"User-Agent")
         req.setValue("application/json",forHTTPHeaderField:"Accept")
         if !token.isEmpty { req.setValue("Bearer "+token,forHTTPHeaderField:"Authorization") }
-        if let body {
+        if let body, token.isEmpty {
+            let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn:"-._~"))
+            func encode(_ text:String) -> String {
+                text.addingPercentEncoding(withAllowedCharacters:allowed) ?? ""
+            }
+            let form = body.sorted { $0.key < $1.key }.map { encode($0.key)+"="+encode($0.value) }.joined(separator:"&")
+            req.httpBody = Data(form.utf8)
+            req.setValue("application/x-www-form-urlencoded",forHTTPHeaderField:"Content-Type")
+        } else if let body {
             req.httpBody = try JSONSerialization.data(withJSONObject:body)
             req.setValue("application/json",forHTTPHeaderField:"Content-Type")
         }
+        return req
+    }
+    static func request(_ address: String, token: String = "", method: String = "GET",
+                        body: [String:String]? = nil) async throws -> Data {
+        let req = try makeRequest(address,token:token,method:method,body:body)
         let (data,response) = try await session.data(for:req)
         try Task.checkCancellation()
         guard let http = response as? HTTPURLResponse else { throw Problem("GitHub svarede ikke.") }
+        return try checked(data,http,oauth:token.isEmpty)
+    }
+    static func checked(_ data:Data, _ http:HTTPURLResponse, oauth:Bool) throws -> Data {
+        if oauth && (200...499).contains(http.statusCode) && http.statusCode != 429 {
+            let reply:Grant? = try? decode(data)
+            if let reason = reply?.error {
+                switch reason {
+                case "authorization_pending","slow_down":
+                    guard http.url?.path == "/login/oauth/access_token",
+                          http.statusCode == 200 || http.statusCode == 400,
+                          reply?.access_token == nil else { throw Problem("Uventet svar fra GitHub under login.") }
+                    return data
+                case "device_flow_disabled": throw Problem("Aktivér Enable Device Flow i din OAuth-app på GitHub, og gem ændringen.")
+                case "incorrect_client_credentials","invalid_client": throw Problem("GitHub genkender ikke Client ID. Kopiér det fra din OAuth-app.")
+                case "access_denied": throw Problem("Du afviste login på GitHub.")
+                case "expired_token","incorrect_device_code": throw Problem("Engangskoden er udløbet eller ugyldig. Start login igen.")
+                default: throw Problem("GitHub afviste login. Kontrollér din OAuth-app og Device Flow.")
+                }
+            }
+            if http.statusCode == 400 {
+                throw Problem(http.url?.path == "/login/device/code" ?
+                    "GitHub afviste anmodningen om en kode (400). Kontrollér Client ID og Enable Device Flow." :
+                    "GitHub afviste kodebekræftelsen (400). Start login igen.")
+            }
+        }
         switch http.statusCode {
         case 200...299: return data
         case 401: throw Problem("Login er udløbet. Log ud og ind igen.")
