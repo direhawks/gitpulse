@@ -30,6 +30,7 @@ enum Command {
     @Published var updated:Date?
     @Published var command:Command?
     @Published var sending = false
+    var pin: (Bool)->Void = { _ in }
     var indicator: (NSColor)->Void = { _ in }
     private var api:GitHub?
     private var work:Task<Void,Never>?
@@ -68,6 +69,7 @@ enum Command {
             do {
                 let d = try await GitHub.start(id)
                 try Task.checkCancellation()
+                pin(true)
                 code = d.user_code
                 openDevice()
                 let token = try await GitHub.wait(id,d)
@@ -78,12 +80,13 @@ enum Command {
                 if Task.isCancelled { return }
                 self.error = error.localizedDescription
             }
+            pin(false)
             loggingIn = false
             code = ""
         }
     }
     func openDevice() { NSWorkspace.shared.open(URL(string:"https://github.com/login/device")!) }
-    func cancel() { loginTask?.cancel(); loggingIn = false; code = "" }
+    func cancel() { pin(false); loginTask?.cancel(); loggingIn = false; code = "" }
     func logout() {
         guard !sending else { return }
         do { try Vault.remove() } catch { self.error = error.localizedDescription; return }

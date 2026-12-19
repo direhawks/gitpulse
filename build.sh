@@ -33,7 +33,7 @@ for cpu in arm64 x86_64; do
   xcrun swiftc -swift-version 5 -parse-as-library -O -target "$cpu-apple-macos13.0" *.swift -o "$tmp/$cpu"
 done
 lipo -create "$tmp/arm64" "$tmp/x86_64" -output "$bin"
-lipo -verify_arch arm64 x86_64 "$bin"
+lipo "$bin" -verify_arch arm64 x86_64
 codesign --force --sign - --options runtime "$app"
 codesign --verify --strict --verbose "$app"
 "$bin" --smoke-test

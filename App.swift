@@ -7,6 +7,16 @@ struct GitPulse {
         if CommandLine.arguments.contains("--smoke-test") {
             precondition(Bundle.main.bundleIdentifier == "dk.direhawks.GitPulse")
             precondition(Bundle.main.url(forResource:"AppIcon",withExtension:"icns") != nil)
+            _ = NSApplication.shared
+            NSApp.setActivationPolicy(.accessory)
+            let model = Model()
+            for user in ["","test"] {
+                model.account = user
+                let view = NSHostingView(rootView: Panel(m:model))
+                let size = view.fittingSize
+                precondition(size.width >= 480 && size.height > 100 && size.height < 850)
+                print("Panel OK",size)
+            }
             print("Bundle OK")
             return
         }
@@ -26,6 +36,9 @@ struct GitPulse {
         item.button?.target = self
         item.button?.action = #selector(toggle)
         pop.behavior = .transient
+        model.pin = { [weak self] waiting in
+            self?.pop.behavior = waiting ? .applicationDefined : .transient
+        }
         pop.contentViewController = NSHostingController(rootView: Panel(m:model))
         model.indicator = { [weak self] color in self?.update(color) }
         update(.labelColor)
