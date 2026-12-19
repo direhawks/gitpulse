@@ -28,6 +28,7 @@ PLIST
 plutil -lint "$app/Contents/Info.plist"
 xcrun swiftc -swift-version 5 GitHub.swift Activity.swift Updates.swift Tests/main.swift -o "$tmp/tests"
 "$tmp/tests"
+unset GITPULSE_CI_READ_TOKEN
 bin="$app/Contents/MacOS/GitPulse"
 for cpu in arm64 x86_64; do
   xcrun swiftc -swift-version 5 -parse-as-library -O -target "$cpu-apple-macos13.0" *.swift -o "$tmp/$cpu"

@@ -70,3 +70,17 @@ if CommandLine.arguments.count == 4 {
     precondition(FileManager.default.fileExists(atPath:backup.path))
     print("ZIP replacement and backup OK")
 }
+if let token = ProcessInfo.processInfo.environment["GITPULSE_CI_READ_TOKEN"] {
+    let client = GitHub(token:token)
+    let project = "direhawks/gitpulse"
+    _ = try await client.pullList(project,merged:false)
+    let history = try await client.pullList(project,merged:true)
+    precondition(history.count <= 10)
+    let workflows:Runs = try await client.get("/repos/"+project+"/actions/runs?per_page=10")
+    precondition(workflows.workflow_runs.count <= 10)
+    if let latest = workflows.workflow_runs.first {
+        _ = try await client.jobList("/repos/"+project+"/actions/runs/"+String(latest.id))
+    }
+    let _:Release = try await client.get(Release.path+"/latest")
+    print("GitHub read-only API checks passed")
+}
