@@ -1,7 +1,7 @@
 name: GitPulse macOS
 on:
   push:
-    branches: [main, build/gitpulse-1.2]
+    branches: [main]
     paths: ['**.swift', 'build.sh', 'Icon.png', '.github/workflows/mac.yml']
   workflow_dispatch:
 permissions:
@@ -24,7 +24,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: GitPulse-macOS
-          path: out/GitPulse-1.2.zip
+          path: out/GitPulse-1.2.dmg
           if-no-files-found: error
           retention-days: 1
   publish:
@@ -37,17 +37,17 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: GitPulse-macOS
-      - name: Publish verified ZIP
+      - name: Publish verified DMG
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          digest=$(sha256sum GitPulse-1.2.zip | cut -d' ' -f1)
-          gh release create v1.2 GitPulse-1.2.zip --repo "$GITHUB_REPOSITORY" \
+          digest=$(sha256sum GitPulse-1.2.dmg | cut -d' ' -f1)
+          gh release create v1.2 GitPulse-1.2.dmg --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" --title "GitPulse 1.2" \
-            --notes "Udfoldelige PR’er og Actions, tre faner og opdatering fra GitPulse. Pak ZIP-filen ud og erstat appen i Programmer. Version til macOS 13+ (Intel og Apple Silicon). Ad hoc-signeret uden Apple-notarisering. Se README for OAuth-opsætning. SHA-256: $digest"
-          gh release download v1.2 --repo "$GITHUB_REPOSITORY" --pattern GitPulse-1.2.zip --dir verified
-          echo "$digest  verified/GitPulse-1.2.zip" | sha256sum --check
+            --notes "Udfoldelige PR’er og Actions, tre faner og opdatering fra GitPulse. Afslut GitPulse, åbn DMG-filen og erstat appen i Programmer. Version til macOS 13+ (Intel og Apple Silicon). Ad hoc-signeret uden Apple-notarisering. Se README for OAuth-opsætning. SHA-256: $digest"
+          gh release download v1.2 --repo "$GITHUB_REPOSITORY" --pattern GitPulse-1.2.dmg --dir verified
+          echo "$digest  verified/GitPulse-1.2.dmg" | sha256sum --check
           echo "SHA256 $digest"
       - uses: actions/checkout@v4
         with:

@@ -39,10 +39,26 @@ codesign --force --sign - --options runtime "$app"
 codesign --verify --strict --verbose "$app"
 "$bin" --smoke-test
 version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")
-zip="out/GitPulse-$version.zip"
+zip="$tmp/GitPulse-$version.zip"
 ditto -c -k --keepParent --norsrc "$app" "$zip"
 mkdir -p "$tmp/test/GitPulse.app"
 echo previous > "$tmp/test/GitPulse.app/old"
 "$tmp/tests" "$zip" "$version" "$tmp/test/GitPulse.app"
 "$tmp/test/GitPulse.app/Contents/MacOS/GitPulse" --smoke-test
 shasum -a 256 "$zip"
+
+if [[ "$version" != "1.2" ]]; then
+  mv "$zip" out/
+  exit 0
+fi
+# Last manual installer for versions without the built-in updater.
+ln -s /Applications "$tmp/stage/Applications"
+dmg="out/GitPulse-$version.dmg"
+hdiutil create -quiet -ov -format UDZO -volname GitPulse -srcfolder "$tmp/stage" "$dmg"
+hdiutil verify "$dmg"
+hdiutil attach -nobrowse -readonly -mountpoint "$tmp/mounted" "$dmg"
+trap 'hdiutil detach "$tmp/mounted" || true; rm -rf "$tmp"' EXIT
+codesign --verify --strict "$tmp/mounted/GitPulse.app"
+"$tmp/mounted/GitPulse.app/Contents/MacOS/GitPulse" --smoke-test
+test "$(readlink "$tmp/mounted/Applications")" = /Applications
+shasum -a 256 "$dmg"
