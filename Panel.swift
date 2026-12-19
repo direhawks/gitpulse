@@ -40,6 +40,14 @@ struct Panel: View {
                 if let date = m.updated { Text("Opdateret "+date.formatted(date:.omitted,time:.standard)) }
                 else { Text("GitPulse "+m.version) }
                 Spacer()
+                if let release = m.release {
+                    Button("Opdater "+release.version) { askUpdate = true }
+                        .buttonStyle(.borderedProminent).tint(.red).foregroundStyle(.white).disabled(m.sending)
+                        .alert("Opdater og genstart GitPulse?",isPresented:$askUpdate) {
+                            Button("Annuller",role:.cancel) {}
+                            Button("Opdater") { settings = false; m.install() }
+                        } message: { Text("Version "+release.version+" hentes fra direhawks/gitpulse.") }
+                }
                 if !m.account.isEmpty {
                     Button { m.refresh(reload:true) } label: { Image(systemName:"arrow.clockwise") }
                         .help("Opdater alle data").disabled(m.busy || m.sending)
@@ -49,6 +57,74 @@ struct Panel: View {
         }
         .padding(16).frame(width:490)
         .background(Color(red:0.135,green:0.14,blue:0.16))
+        .preferredColorScheme(.dark).environment(\.colorScheme,.dark).tint(.mint)
+        .onChange(of:m.repo) { _ in expanded = false; selectedPull = nil; selectedJob = nil; tab = 0 }
+        .onChange(of:tab) { _ in selectedPull = nil; selectedJob = nil; m.selectRun(nil) }
+    }
+    @ViewBuilder var login: some View {
+        Divider()
+        if m.loggingIn {
+            if m.code.isEmpty { ProgressView("Kontakter GitHub…") }
+            else {
+                Text("Indtast koden på github.com/login/device")
+                Text(m.code).font(.system(size:28,weight:.semibold,design:.monospaced)).foregroundStyle(.mint).textSelection(.enabled)
+                HStack {
+                    Button("Kopiér kode") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(m.code,forType:.string)
+                    }
+                    Button("Åbn GitHub") { m.openDevice() }
+                }
+                Text("Venter på din godkendelse…").foregroundStyle(.secondary)
+            }
+            Button("Annuller") { m.cancel() }
+        } else {
+            Text("Forbind din GitHub-konto").font(.headline)
+            Text("Indsæt det offentlige Client ID fra din OAuth-app. Aktivér Enable Device Flow. Brug aldrig en Client Secret eller et token.")
+                .fixedSize(horizontal:false,vertical:true)
+            TextField("Client ID",text:$m.client).textFieldStyle(.roundedBorder)
+            Text("GitPulse beder om repo-adgang, som giver læse- og skriveadgang til dine tilgængelige repos, også private. Login gemmes i Nøglering.")
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+            Button("Log ind med GitHub") { m.login() }.buttonStyle(.borderedProminent).disabled(!m.valid)
+            Link("Registrer en OAuth-app på GitHub",destination:URL(string:"https://github.com/settings/applications/new")!)
+        }
+    }
+    var preferences:some View {
+        VStack(alignment:.leading,spacing:12) {
+            Label("Logget ind som "+m.account,systemImage:"person.crop.circle").font(.headline)
+            Toggle("Skrivebeskyttet tilstand",isOn:$m.readOnly)
+            Text("GitPulse "+m.version+" · "+m.updateMessage).font(.caption)
+            Button("Søg efter opdateringer") { m.checkUpdate(force:true) }
+            if !m.runnerError.isEmpty { Text("Runners · "+m.runnerError).font(.caption) }
+            Text("Log ud for at fjerne login fra Nøglering og skifte konto.")
+            Link("Administrer adgang på GitHub",destination:URL(string:"https://github.com/settings/applications")!)
+            Button("Log ud") { m.logout(); settings = false; tab = 0 }.disabled(m.sending)
+        }.frame(maxWidth:.infinity,alignment:.leading)
+    }
+    func duration(_ s:Int?) -> String {
+        guard let s else { return "–" }
+        return s < 60 ? "\(s) s" : String(format:"%dm %02ds",s/60,s%60)
+    }
+    func label(_ s:String) -> String {
+        ["success":"Gennemført","failure":"Fejlet","in_progress":"Kører","queued":"I kø","cancelled":"Annulleret","skipped":"Sprunget over","waiting":"Venter","timed_out":"Tidsgrænse nået"][s.lowercased()] ?? s
+    }
+    func color(_ s:String) -> Color {
+        switch s.lowercased() {
+        case "success": return .mint
+        case "failure","timed_out","action_required": return .red
+        case "in_progress","queued","waiting": return .yellow
+        default: return .secondary
+        }
+    }
+    func symbol(_ s:String) -> String {
+        switch s.lowercased() {
+        case "success": return "checkmark.circle"
+        case "failure","timed_out","action_required": return "xmark.circle"
+        default: return "clock"
+        }
+    }
+}
+
 extension Panel {
     var dashboard:some View {
         VStack(spacing:10) {
