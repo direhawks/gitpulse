@@ -21,3 +21,22 @@ jobs:
           path: out/GitPulse-1.0.dmg
           if-no-files-found: error
           retention-days: 2
+  publish:
+    needs: mac
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release GitPulse 1.0 [publish]')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: GitPulse-macOS
+      - name: Publish verified disk image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          digest=$(sha256sum GitPulse-1.0.dmg | cut -d' ' -f1)
+          gh release create v1.0 GitPulse-1.0.dmg --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "GitPulse 1.0" \
+            --notes "Første testversion til macOS 13+ (Intel og Apple Silicon). Ad hoc-signeret uden Apple-notarisering. Se README for OAuth-opsætning. SHA-256: $digest"

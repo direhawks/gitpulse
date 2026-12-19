@@ -174,7 +174,7 @@ enum Command {
                         if !run.active { cache[run.id] = (run.updated_at,page.jobs) }
                     }
                 }
-                jobs = all
+                jobs = all.filter { $0.status != "completed" } + all.filter { $0.status == "completed" }
                 updated = Date()
                 self.error = ""
                 let latest = runs.first

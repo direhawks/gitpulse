@@ -10,7 +10,14 @@ struct GitPulse {
             _ = NSApplication.shared
             NSApp.setActivationPolicy(.accessory)
             let model = Model()
-            for user in ["","test"] {
+            model.client = "0123456789abcdefghij"
+            precondition(model.valid)
+            model.client = ""
+            precondition(!model.valid)
+            for user in ["","test","test-with-runners"] {
+                if user == "test-with-runners" {
+                    model.runners = (1...12).map { Runner(id:$0,name:"Runner-\($0)",status:"online",busy:$0 == 1) }
+                }
                 model.account = user
                 let view = NSHostingView(rootView: Panel(m:model))
                 let size = view.fittingSize
@@ -33,6 +40,15 @@ struct GitPulse {
     private let pop = NSPopover()
     private let model = Model()
     func applicationDidFinishLaunching(_ notification: Notification) {
+        let menu = NSMenu()
+        let edit = NSMenu(title:"Rediger")
+        let root = menu.addItem(withTitle:"Rediger",action:nil,keyEquivalent:"")
+        root.submenu = edit
+        edit.addItem(withTitle:"Klip",action:#selector(NSText.cut(_:)),keyEquivalent:"x")
+        edit.addItem(withTitle:"Kopiér",action:#selector(NSText.copy(_:)),keyEquivalent:"c")
+        edit.addItem(withTitle:"Sæt ind",action:#selector(NSText.paste(_:)),keyEquivalent:"v")
+        edit.addItem(withTitle:"Vælg alt",action:#selector(NSText.selectAll(_:)),keyEquivalent:"a")
+        NSApp.mainMenu = menu
         item.button?.target = self
         item.button?.action = #selector(toggle)
         pop.behavior = .transient
