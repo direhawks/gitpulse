@@ -6,17 +6,24 @@ struct Panel: View {
     @State private var tab = 0
     @State private var settings = false
     @State private var expanded = false
-    let tabs = ["Oversigt","Pulls","Actions","Performance","Historik"]
+    let tabs = ["Oversigt","Pulls","Actions"]
+    @State private var selectedPull:Int?
+    @State private var selectedJob:Int?
+    @State private var askUpdate = false
+    private let mint = Color(red:0.39,green:0.84,blue:0.65)
+    private let dark = Color(red:0.09,green:0.095,blue:0.11)
     var body: some View {
         VStack(spacing:12) {
             HStack {
-                Image(nsImage:NSApp.applicationIconImage).resizable().frame(width:38,height:38)
+                Image(nsImage:NSApp.applicationIconImage).resizable().frame(width:31,height:31)
                 Text("GitPulse").font(.title2.bold())
                 Spacer()
                 if !m.repos.isEmpty {
-                    Picker("Repository",selection:Binding(get:{m.repo},set:{m.select($0)})) {
-                        ForEach(m.repos,id:\.self) { Text($0).tag($0) }
-                    }.labelsHidden().frame(maxWidth:250).disabled(m.sending)
+                    Menu {
+                        ForEach(m.repos,id:\.self) { name in Button(name) { m.select(name) } }
+                    } label: {
+                        Text(m.repo.split(separator:"/").last.map(String.init) ?? "Repo").lineLimit(1)
+                    }.frame(width:145).controlSize(.large).disabled(m.sending).help(m.repo)
                 }
                 if !m.account.isEmpty {
                     Button { settings.toggle() } label: { Image(systemName:settings ? "xmark.circle" : "gearshape") }
@@ -31,7 +38,7 @@ struct Panel: View {
             HStack {
                 if m.busy || m.sending { ProgressView().controlSize(.small) }
                 if let date = m.updated { Text("Opdateret "+date.formatted(date:.omitted,time:.standard)) }
-                else { Text("GitPulse 1.1") }
+                else { Text("GitPulse "+m.version) }
                 Spacer()
                 if !m.account.isEmpty {
                     Button { m.refresh(reload:true) } label: { Image(systemName:"arrow.clockwise") }
@@ -41,197 +48,215 @@ struct Panel: View {
             }.font(.caption).foregroundStyle(.secondary).buttonStyle(.plain)
         }
         .padding(16).frame(width:490)
-        .background(LinearGradient(colors:[Color(red:0.16,green:0.18,blue:0.21),Color(red:0.12,green:0.13,blue:0.15)],startPoint:.topLeading,endPoint:.bottomTrailing))
-        .preferredColorScheme(.dark).environment(\.colorScheme,.dark).tint(.mint)
-        .onChange(of:m.repo) { _ in expanded = false }
-    }
-    @ViewBuilder var login: some View {
-        Divider()
-        if m.loggingIn {
-            if m.code.isEmpty { ProgressView("Kontakter GitHub…") }
-            else {
-                Text("Indtast koden på github.com/login/device")
-                Text(m.code).font(.system(size:28,weight:.semibold,design:.monospaced)).foregroundStyle(.mint).textSelection(.enabled)
-                HStack {
-                    Button("Kopiér kode") {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(m.code,forType:.string)
-                    }
-                    Button("Åbn GitHub") { m.openDevice() }
-                }
-                Text("Venter på din godkendelse…").foregroundStyle(.secondary)
-            }
-            Button("Annuller") { m.cancel() }
-        } else {
-            Text("Forbind din GitHub-konto").font(.headline)
-            Text("Indsæt det offentlige Client ID fra din OAuth-app. Aktivér Enable Device Flow. Brug aldrig en Client Secret eller et token.")
-                .fixedSize(horizontal:false,vertical:true)
-            TextField("Client ID",text:$m.client).textFieldStyle(.roundedBorder)
-            Text("GitPulse beder om repo-adgang, som giver læse- og skriveadgang til dine tilgængelige repos, også private. Login gemmes i Nøglering.")
-                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
-            Button("Log ind med GitHub") { m.login() }.buttonStyle(.borderedProminent).disabled(!m.valid)
-            Link("Registrer en OAuth-app på GitHub",destination:URL(string:"https://github.com/settings/applications/new")!)
-        }
-    }
-    var preferences:some View {
-        VStack(alignment:.leading,spacing:12) {
-            Label("Logget ind som "+m.account,systemImage:"person.crop.circle").font(.headline)
-            Text("Det valgte repository opdateres hvert 20. sekund. Valget huskes for denne konto.")
-            Text("Log ud for at fjerne login fra Nøglering og skifte konto.")
-            Link("Administrer adgang på GitHub",destination:URL(string:"https://github.com/settings/applications")!)
-            Button("Log ud") { m.logout(); settings = false; tab = 0 }.disabled(m.sending)
-        }.frame(maxWidth:.infinity,alignment:.leading)
-    }
+        .background(Color(red:0.135,green:0.14,blue:0.16))
+extension Panel {
     var dashboard:some View {
         VStack(spacing:10) {
-            Picker("Visning",selection:$tab) {
-                ForEach(tabs.indices,id:\.self) { i in Text(tabs[i]).tag(i) }
-            }.pickerStyle(.segmented).labelsHidden()
+            HStack(spacing:2) {
+                ForEach(tabs.indices,id:\.self) { i in
+                    Button { tab = i } label: {
+                        Text(tabs[i]).font(.system(size:12,weight:.medium))
+                            .frame(maxWidth:.infinity).padding(.vertical,6)
+                            .foregroundStyle(tab == i ? Color.white : .white.opacity(0.65))
+                            .background(tab == i ? Color.white.opacity(0.19) : .clear,in:RoundedRectangle(cornerRadius:7))
+                    }.buttonStyle(.plain)
+                }
+            }.padding(3).background(dark,in:RoundedRectangle(cornerRadius:9))
             if !m.note.isEmpty {
-                HStack { Text(m.note); Spacer(); Button("OK") { m.note = "" } }
+                HStack { Text(m.note).font(.callout); Spacer(); Button("OK") { m.note = "" } }
             }
             if let action = m.command {
                 VStack {
                     Text(action.label+" i "+m.repo+"?").lineLimit(3)
                     HStack {
                         Button("Annuller") { m.command = nil }
-                        Button("Bekræft") { m.perform() }.disabled(m.sending)
+                        Button("Bekræft") { m.perform() }.disabled(m.sending || m.readOnly)
                     }
-                }.padding(9).background(.white.opacity(0.06),in:RoundedRectangle(cornerRadius:9))
+                }.padding(9).background(dark,in:RoundedRectangle(cornerRadius:9))
             }
             ScrollView {
                 VStack(alignment:.leading,spacing:10) {
                     if tab == 0 { fleet }
-                    if tab < 2 { pullList }
-                    if tab == 0 || tab == 2 { actions }
-                    if tab == 3 { performance }
-                    if tab == 4 { history }
-                }.frame(maxWidth:.infinity,alignment:.leading).padding(.trailing,5)
-            }.frame(height:420).id(String(tab)+m.repo)
+                    if tab == 2 { actions }
+                    else { pullList }
+                }.frame(maxWidth:.infinity,alignment:.leading).padding(.trailing,2)
+            }.frame(height:385).id(String(tab)+m.repo)
         }
     }
     func heading(_ title:String,_ detail:String) -> some View {
-        HStack {
-            Text(title).bold()
-            Spacer()
-            Text(detail).font(.caption).foregroundStyle(.secondary)
-        }.padding(.top,3)
+        HStack { Text(title); Spacer(); Text(detail) }
+            .font(.system(size:10,weight:.semibold)).tracking(1.3).textCase(.uppercase)
+            .foregroundStyle(.secondary).padding(.top,5)
     }
     @ViewBuilder var fleet:some View {
-        if !m.runnerError.isEmpty { Text(m.runnerError).font(.caption).foregroundStyle(.orange) }
-        else if !m.runners.isEmpty {
-            heading("Runners","\(m.runners.filter(\.online).count) af \(m.runners.count) online")
-            LazyVGrid(columns:[GridItem(.adaptive(minimum:127))],alignment:.leading) {
-                ForEach(m.runners.prefix(expanded ? m.runners.count : 3)) { r in
-                    HStack(spacing:5) {
-                        Circle().fill(!r.online ? Color.red : (r.busy ? Color.yellow : Color.mint)).frame(width:7,height:7)
-                        Text(r.name).lineLimit(1).truncationMode(.middle)
-                        Text(!r.online ? "Offline" : (r.busy ? "Aktiv" : "Ledig")).foregroundStyle(.secondary)
-                    }.font(.caption).help(r.name)
+        if !m.runners.isEmpty {
+            let online = m.runners.filter(\.online).count
+            let active = m.runners.filter { $0.online && $0.busy }.count
+            VStack(alignment:.leading,spacing:8) {
+                Button { expanded.toggle() } label: {
+                    HStack(spacing:6) {
+                        Text("\(online)/\(m.runners.count)").bold()+Text(" online")
+                        Spacer()
+                        HStack(spacing:4) {
+                            ForEach(m.runners.prefix(12)) { r in
+                                RoundedRectangle(cornerRadius:3).fill(r.online ? mint : Color.red)
+                                    .frame(width:10,height:10).help(r.name)
+                            }
+                        }
+                        if m.runners.count > 12 { Text("+\(m.runners.count-12)") }
+                        Spacer()
+                        Text("\(active) aktive").foregroundStyle(.secondary)
+                        Image(systemName:expanded ? "chevron.down" : "chevron.right").font(.caption)
+                    }.contentShape(Rectangle())
+                }.buttonStyle(.plain)
+                if expanded {
+                    ForEach(m.runners) { r in
+                        HStack {
+                            Circle().fill(r.online ? mint : Color.red).frame(width:7,height:7)
+                            Text(r.name); Spacer()
+                            Text(!r.online ? "Offline" : (r.busy ? "Aktiv" : "Ledig")).foregroundStyle(.secondary)
+                        }.font(.callout)
+                    }
                 }
-            }.padding(10).background(.white.opacity(0.05),in:RoundedRectangle(cornerRadius:9))
-            if m.runners.count > 3 { Button(expanded ? "Vis færre" : "Vis alle runners") { expanded.toggle() } }
+            }.padding(12).background(.white.opacity(0.025),in:RoundedRectangle(cornerRadius:10))
+                .overlay(RoundedRectangle(cornerRadius:10).stroke(.white.opacity(0.07)))
         }
     }
     @ViewBuilder var pullList:some View {
-        heading("Pull requests",String(m.pulls.count)+" åbne")
-        if m.pulls.isEmpty { empty("Ingen åbne pull requests") }
-        ForEach(m.pulls.prefix(tab == 0 ? 2 : 50)) { p in
-            HStack {
-                row(p.title,"#\(p.id) · "+(p.draft == true ? "Kladde" : "Åben"),p.html_url,"arrow.triangle.branch",.blue)
-                if p.draft != true { Button("Flet") { m.command = .merge(p) }.disabled(m.sending) }
-            }
+        let open = tab == 0
+        let list = open ? m.pulls : m.merged
+        let count = list.filter { $0.signal == .ready }.count
+        heading(open ? "Pull requests" : "Senest merged",open ? "\(count) klar" : "\(list.count) af 10")
+        if list.isEmpty { Text(m.busy && m.updated == nil ? "Henter…" : (open ? "Ingen åbne pull requests" : "Ingen flettede pull requests")).foregroundStyle(.secondary) }
+        ForEach(list) { p in
+            pullRow(p)
+            if selectedPull == p.id { pullDetails(p) }
+            Divider()
         }
     }
-    func empty(_ text:String) -> some View {
-        Text(m.updated == nil && m.busy ? "Henter…" : text).font(.callout).foregroundStyle(.secondary)
+    func pullRow(_ p:Pull) -> some View {
+        let tint:Color = p.signal == .merged ? .purple : (p.signal == .failed ? .red : (p.signal == .ready ? mint : .yellow))
+        return HStack {
+            Button { selectedPull = selectedPull == p.id ? nil : p.id } label: {
+                HStack {
+                    Image(systemName:p.mergedAt == nil ? "arrow.triangle.branch" : "arrow.triangle.merge").foregroundStyle(tint)
+                    VStack(alignment:.leading,spacing:2) {
+                        Text(p.title).fontWeight(.semibold).lineLimit(2)
+                        Text("#\(p.id) · "+(p.mergedAt?.formatted() ?? p.summary)).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    Spacer()
+                }.contentShape(Rectangle())
+            }.buttonStyle(.plain)
+            if p.signal == .ready && !m.readOnly {
+                Button("Merge") { m.command = .merge(p) }.buttonStyle(.borderedProminent)
+                    .tint(Color(red:0.13,green:0.49,blue:0.33)).disabled(m.sending)
+            } else {
+                Text(p.signal == .merged ? "Merged" : (p.signal == .failed ? "Fejl" : (p.signal == .ready ? "Klar" : "Afventer")))
+                    .font(.caption.bold()).foregroundStyle(tint).padding(6).background(.white.opacity(0.035),in:RoundedRectangle(cornerRadius:5))
+            }
+        }.padding(.vertical,3)
+    }
+    func pullDetails(_ p:Pull) -> some View {
+        VStack(alignment:.leading,spacing:7) {
+            Text(p.headRefName+" → "+p.baseRefName).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            ForEach(p.checks.indices,id:\.self) { i in
+                let check = p.checks[i]
+                HStack {
+                    Image(systemName:check.passed ? "checkmark" : symbol(check.result)).foregroundStyle(check.passed ? mint : color(check.result))
+                    Text(check.title).lineLimit(1)
+                    Spacer()
+                    if let id = check.runID, check.result == "FAILURE" { control("Genkør",.failed(id)) }
+                    if let link = check.link { external("Detaljer",link) }
+                }
+            }
+            let total = p.rollup?.contexts.totalCount ?? 0
+            let passed = p.checks.filter(\.passed).count
+            let status = p.conflict ? "Konflikter" : (p.mergeable == "MERGEABLE" ? "Ingen konflikter" : p.summary)
+            Text(status+" · "+(total == 0 ? "Ingen checks" : (total > p.checks.count ? "Viser \(p.checks.count) af \(total) checks" : "\(passed)/\(total) checks godkendt")))
+                .foregroundStyle(.secondary).font(.caption)
+            HStack {
+                external("Vis kode",p.url+"/files")
+                external("Åbn på GitHub",p.url)
+            }
+        }.padding(12).frame(maxWidth:.infinity,alignment:.leading).background(dark,in:RoundedRectangle(cornerRadius:9))
+    }
+    @ViewBuilder func control(_ title:String,_ action:Command) -> some View {
+        if !m.readOnly { Button(title) { m.command = action }.disabled(m.sending).controlSize(.small) }
+    }
+    @ViewBuilder func external(_ label:String,_ link:String) -> some View {
+        if let url = URL(string:link), url.scheme == "https", url.host == "github.com" {
+            Link(label,destination:url).font(.caption).foregroundStyle(mint)
+        }
     }
     @ViewBuilder var actions:some View {
-        heading("Actions","\(m.runs.filter(\.active).count) aktive workflows")
-        if m.jobs.isEmpty && m.runs.isEmpty { empty("Ingen kørsler") }
-        if tab == 2 || m.jobs.isEmpty {
-            ForEach(m.runs) { run in
+        heading("Seneste Actions","\(m.runs.count) af 10")
+        if !m.runIssue.isEmpty { Text(m.runIssue).foregroundStyle(.orange) }
+        else if m.runs.isEmpty { Text(m.busy ? "Henter…" : "Ingen kørsler").foregroundStyle(.secondary) }
+        ForEach(m.runs) { run in
+            let state = run.conclusion ?? run.status
+            Button {
+                selectedJob = nil
+                m.selectRun(m.selectedRun == run.id ? nil : run.id)
+            } label: {
                 HStack {
-                    runRow(run)
-                    if run.failed {
-                        Button("Genkør fejlede") { m.command = .retry(run) }.disabled(m.sending)
+                    Image(systemName:symbol(state)).foregroundStyle(color(state))
+                    VStack(alignment:.leading,spacing:2) {
+                        Text(run.name ?? "Workflow").fontWeight(.semibold).lineLimit(1)
+                        Text([run.head_branch ?? "",run.display_title ?? ""].filter{!$0.isEmpty}.joined(separator:" · ")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
-                }
-            }
-            if !m.jobs.isEmpty { heading("Jobs","Seneste seks kørsler") }
-        }
-        ForEach(m.jobs.prefix(tab == 0 ? (m.runners.isEmpty ? 6 : 4) : m.jobs.count)) { job in
-            let state = job.conclusion ?? job.status
-            HStack {
-                row(job.name,[job.runner_name ?? "",label(state)].filter{ !$0.isEmpty }.joined(separator:" · "),job.html_url,symbol(state),color(state))
-                Text(duration(job.seconds)).monospacedDigit().foregroundStyle(color(state))
-            }
-        }
-    }
-    @ViewBuilder var history:some View {
-        heading("Flettede pull requests","Senest opdaterede")
-        if m.merged.isEmpty { empty("Ingen nylige fletninger") }
-        ForEach(m.merged) { p in
-            row(p.title,"#\(p.id) · "+(p.merged_at?.formatted() ?? ""),p.html_url,"arrow.triangle.merge",.purple)
-        }
-        heading("Afsluttede workflows","")
-        ForEach(m.runs.filter{ !$0.active }) { run in runRow(run) }
-    }
-    @ViewBuilder var performance:some View {
-        let finished = m.jobs.filter { $0.completed_at != nil && $0.seconds != nil }
-        let peak = max(1,finished.compactMap(\.seconds).max() ?? 1)
-        heading("Jobtid","Seneste seks kørsler")
-        if finished.isEmpty { empty("Ingen målte jobtider endnu") }
-        ForEach(finished) { job in
-            VStack(alignment:.leading,spacing:4) {
-                HStack {
-                    Text(job.name).lineLimit(1)
                     Spacer()
-                    Text(job.started_at?.formatted() ?? "").font(.caption).foregroundStyle(.secondary)
-                    Text(duration(job.seconds)).monospacedDigit()
-                }
-                ProgressView(value:Double(job.seconds ?? 0),total:Double(peak)).tint(color(job.conclusion ?? ""))
-            }
+                    Text(label(state)).foregroundStyle(color(state)).font(.caption.bold())
+                    Image(systemName:m.selectedRun == run.id ? "chevron.down" : "chevron.right").font(.caption)
+                }.contentShape(Rectangle())
+            }.buttonStyle(.plain)
+            if m.selectedRun == run.id { runDetails(run) }
+            Divider()
         }
     }
-    func runRow(_ run:Run) -> some View {
-        let state = run.conclusion ?? run.status
-        return row(run.name ?? "Workflow",label(state)+" · "+(run.head_branch ?? "")+" · "+run.updated_at.formatted(),run.html_url,symbol(state),color(state))
-    }
-    func row(_ title:String,_ subtitle:String,_ address:String,_ icon:String,_ tint:Color) -> some View {
-        Button {
-            if let url = URL(string:address), url.scheme == "https", url.host == "github.com" { NSWorkspace.shared.open(url) }
-        } label: {
+    func runDetails(_ r:Run) -> some View {
+        VStack(alignment:.leading,spacing:8) {
+            Text((r.created_at ?? r.updated_at).formatted()+" · "+(r.event ?? "Workflow")).font(.caption).foregroundStyle(.secondary)
             HStack {
-                Image(systemName:icon).foregroundStyle(tint).frame(width:20)
-                VStack(alignment:.leading,spacing:2) {
-                    Text(title).lineLimit(1).fontWeight(.medium)
-                    Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                if r.active { control("Annuller kørsel",.cancel(r.id)) }
+                else {
+                    if r.failed { control("Genkør fejlede",.failed(r.id)) }
+                    control("Genkør alle",.all(r.id))
+                }
+                if let workflow = r.workflow_id, let ref = r.head_branch { control("Start ny",.dispatch(workflow,ref)) }
+            }
+            if m.detailBusy && m.jobs.isEmpty { ProgressView().controlSize(.small) }
+            if !m.detailIssue.isEmpty { Text(m.detailIssue).foregroundStyle(.orange) }
+            ForEach(m.jobs) { job in jobRow(job) }
+            ForEach(m.artifacts) { file in
+                external("Hent "+file.name,r.html_url+"/artifacts/"+String(file.id))
+            }
+            external("Åbn kørsel på GitHub",r.html_url)
+        }.padding(12).frame(maxWidth:.infinity,alignment:.leading).background(dark,in:RoundedRectangle(cornerRadius:9))
+    }
+    @ViewBuilder func jobRow(_ job:Job) -> some View {
+        let state = job.conclusion ?? job.status
+        let steps = job.steps ?? []
+        Button { selectedJob = selectedJob == job.id ? nil : job.id } label: {
+            HStack {
+                Image(systemName:symbol(state)).foregroundStyle(color(state))
+                VStack(alignment:.leading) {
+                    Text(job.name).lineLimit(1)
+                    Text((job.runner_name ?? label(state))+" · \(steps.filter{$0.status == "completed"}.count)/\(steps.count) trin").font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
+                Text(duration(job.seconds)).monospacedDigit()
+                Image(systemName:selectedJob == job.id ? "chevron.down" : "chevron.right").font(.caption)
             }.contentShape(Rectangle())
-        }.buttonStyle(.plain).help(title)
-    }
-    func duration(_ s:Int?) -> String {
-        guard let s else { return "–" }
-        return s < 60 ? "\(s) s" : String(format:"%dm %02ds",s/60,s%60)
-    }
-    func label(_ s:String) -> String {
-        ["success":"Gennemført","failure":"Fejlet","in_progress":"Kører","queued":"I kø","cancelled":"Annulleret","skipped":"Sprunget over","waiting":"Venter","timed_out":"Tidsgrænse nået"][s] ?? s
-    }
-    func color(_ s:String) -> Color {
-        switch s {
-        case "success": return .mint
-        case "failure","timed_out","action_required": return .red
-        case "in_progress","queued","waiting": return .yellow
-        default: return .secondary
-        }
-    }
-    func symbol(_ s:String) -> String {
-        switch s {
-        case "success": return "checkmark.circle"
-        case "failure","timed_out","action_required": return "xmark.circle"
-        default: return "clock"
+        }.buttonStyle(.plain)
+        if selectedJob == job.id {
+            ForEach(steps) { step in
+                let s = step.conclusion ?? step.status
+                Label(step.name,systemImage:symbol(s)).font(.caption).foregroundStyle(color(s))
+            }
+            HStack {
+                external("Vis log",job.html_url)
+                if job.status == "completed" { control("Genkør job",.job(job.id)) }
+            }
         }
     }
 }

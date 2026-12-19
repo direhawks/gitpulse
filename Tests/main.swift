@@ -7,8 +7,6 @@ func selfTest() throws {
     precondition(fleet.runners.filter(\.online).count == 1)
     let jobs: Jobs = try GitHub.decode(Data(#"{"jobs":[{"id":3,"name":"Test","html_url":"https://github.com","status":"completed","started_at":"2026-01-01T10:00:00Z","completed_at":"2026-01-01T10:01:04Z"}]}"#.utf8))
     precondition(jobs.jobs[0].seconds == 64)
-    let pull: Pull = try GitHub.decode(Data(#"{"number":4,"title":"Test","html_url":"https://github.com","head":{"sha":"abc"}}"#.utf8))
-    precondition(pull.head.sha == "abc")
     let grant: Grant = try GitHub.decode(Data(#"{"error":"slow_down","interval":10}"#.utf8))
     precondition(grant.error == "slow_down" && grant.interval == 10)
     let runs: Runs = try GitHub.decode(Data(#"{"workflow_runs":[{"id":2,"html_url":"https://github.com","status":"completed","conclusion":"failure","updated_at":"2026-01-01T10:00:00Z"}]}"#.utf8))
@@ -45,3 +43,30 @@ func loginTests() throws {
     print("Device flow regression checks passed")
 }
 try loginTests()
+
+func activityTests() throws {
+    func sample(_ state:String) throws -> Pull {
+        let json = """
+        {"number":4,"title":"Test","url":"https://github.com","headRefOid":"abc","headRefName":"topic","baseRefName":"main","isDraft":false,"updatedAt":"2026-01-01T10:00:00Z","mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","commits":{"nodes":[{"commit":{"statusCheckRollup":{"state":"\(state)","contexts":{"nodes":[],"totalCount":0}}}}]}}
+        """
+        return try GitHub.decode(Data(json.utf8))
+    }
+    let success = try sample("SUCCESS"), pending = try sample("PENDING"), failure = try sample("FAILURE")
+    precondition(Pull.menu([]) == .idle)
+    precondition(Pull.menu([success]) == .ready)
+    precondition(Pull.menu([success,pending]) == .waiting)
+    precondition(Pull.menu([success,pending,failure]) == .failed)
+    let asset = Release.Asset(id:1,size:3,name:"GitPulse-1.10.zip",digest:"sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
+    let release = Release(tag_name:"v1.10",assets:[asset])
+    precondition(release.newer(than:"1.2") && !release.newer(than:"1.10"))
+    try Release.verify(Data("abc".utf8),asset:asset)
+    do { try Release.verify(Data("xyz".utf8),asset:asset); fatalError() } catch is Problem {}
+    print("PR signals and update checks passed")
+}
+try activityTests()
+if CommandLine.arguments.count == 4 {
+    let a = CommandLine.arguments
+    let backup = try Release.replace(Data(contentsOf:URL(fileURLWithPath:a[1])),version:a[2],target:URL(fileURLWithPath:a[3]))
+    precondition(FileManager.default.fileExists(atPath:backup.path))
+    print("ZIP replacement and backup OK")
+}

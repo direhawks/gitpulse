@@ -2,12 +2,29 @@ import SwiftUI
 import AppKit
 
 enum Command {
-    case merge(Pull), retry(Run)
+    case merge(Pull), failed(Int), all(Int), job(Int), cancel(Int), dispatch(Int,String)
     var label:String {
         switch self {
-        case .merge(let p): return "Flet PR #\(p.id) · \(p.title)"
-        case .retry(let r): return "Genkør fejlede jobs · \(r.name ?? "Workflow") #\(r.id)"
+        case .merge(let p): return "Merge #\(p.id) · \(p.title)"
+        case .failed(let id): return "Genkør fejlede jobs i #\(id)"
+        case .all(let id): return "Genkør alle jobs i #\(id)"
+        case .job(let id): return "Genkør job #\(id) og berørte jobs"
+        case .cancel(let id): return "Stop kørsel #\(id)"
+        case .dispatch(_,let ref): return "Start en ny kørsel på \(ref)"
         }
+    }
+    func send(_ api:GitHub,_ repo:String) async throws {
+        var path:String
+        var body:[String:String]?
+        switch self {
+        case .merge(let p): return try await api.merge(repo,p)
+        case .failed(let id): path = "runs/\(id)/rerun-failed-jobs"
+        case .all(let id): path = "runs/\(id)/rerun"
+        case .job(let id): path = "jobs/\(id)/rerun"
+        case .cancel(let id): path = "runs/\(id)/cancel"
+        case .dispatch(let id,let ref): path = "workflows/\(id)/dispatches"; body = ["ref":ref]
+        }
+        _ = try await GitHub.request("https://api.github.com/repos/"+repo+"/actions/"+path,token:api.token,method:"POST",body:body)
     }
 }
 
@@ -38,7 +55,23 @@ enum Command {
     private var timer:Task<Void,Never>?
     private var lastRepos = Date.distantPast
     private var lastHistory = Date.distantPast
-    private var cache:[Int:(Date,[Job])] = [:]
+    @Published var readOnly = UserDefaults.standard.bool(forKey:"readOnly") {
+        didSet { UserDefaults.standard.set(readOnly,forKey:"readOnly"); command = nil }
+    }
+    @Published var release:Release?
+    @Published var updateMessage = ""
+    @Published var runIssue = ""
+    @Published var detailIssue = ""
+    @Published var artifacts:[Artifact] = []
+    @Published var selectedRun:Int?
+    @Published var detailBusy = false
+    private var detailTask:Task<Void,Never>?
+    private var updateTask:Task<Void,Never>?
+    private var lastUpdate = Date.distantPast
+    private var lastRunners = Date.distantPast
+    private var lastRuns = Date.distantPast
+    var version:String { Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "1.2" }
+
     private var savedKey:String { "repo."+account }
     var valid:Bool {
         client.trimmingCharacters(in:.whitespacesAndNewlines).range(of:"^[A-Za-z0-9._-]{10,32}$",options:.regularExpression) != nil
@@ -54,7 +87,7 @@ enum Command {
         timer?.cancel()
         timer = Task { [weak self] in
             while !Task.isCancelled {
-                do { try await Task.sleep(nanoseconds: 20_000_000_000) } catch { return }
+                do { try await Task.sleep(nanoseconds: (self?.pulls.contains { $0.signal == .waiting } == true || self?.selectedRun != nil) ? 5_000_000_000 : 10_000_000_000) } catch { return }
                 self?.refresh()
             }
         }
@@ -93,6 +126,7 @@ enum Command {
         do { try Vault.remove() } catch { self.error = error.localizedDescription; return }
         timer?.cancel()
         work?.cancel()
+        updateTask?.cancel(); lastUpdate = .distantPast; release = nil; updateMessage = ""
         api = nil
         account = ""
         repos = []
@@ -103,7 +137,7 @@ enum Command {
         work?.cancel()
         busy = false
         repo = ""
-        runners = []; pulls = []; merged = []; runs = []; jobs = []; cache = [:]
+        runners = []; pulls = []; merged = []; runs = []; selectRun(nil); runIssue = ""; lastRuns = .distantPast; lastRunners = .distantPast
         runnerError = ""; error = ""; note = ""; updated = nil; command = nil
         lastHistory = .distantPast
         indicator(.labelColor)
@@ -117,6 +151,7 @@ enum Command {
     }
     func refresh(reload:Bool = false) {
         guard let api, !busy, !sending else { return }
+        checkUpdate(force:reload)
         busy = true
         work = Task {
             defer { if !Task.isCancelled { busy = false } }
@@ -140,74 +175,134 @@ enum Command {
                 }
                 guard !repo.isEmpty else { throw Problem("Ingen tilgængelige repositories.") }
                 let base = "/repos/"+repo
-                async let prs:[Pull] = api.get(base+"/pulls?per_page=50&sort=updated&direction=desc")
-                async let flows:Runs = api.get(base+"/actions/runs?per_page=20")
-                let (open,list) = try await (prs,flows)
+                let open = try await api.pullList(repo,merged:false)
                 try Task.checkCancellation()
+                let closed = pulls.contains { old in !open.contains { $0.id == old.id } }
                 pulls = open
-                runs = list.workflow_runs
-                do {
-                    let fleet:Fleet = try await api.get(base+"/actions/runners?per_page=100")
-                    try Task.checkCancellation()
-                    runners = fleet.runners.sorted { $0.name < $1.name }
-                    runnerError = ""
-                } catch {
-                    try Task.checkCancellation()
-                    runners = []
-                    runnerError = "Runners · "+error.localizedDescription
+                switch Pull.menu(open) {
+                case .failed: indicator(.systemRed)
+                case .waiting: indicator(.systemYellow)
+                case .ready: indicator(.systemGreen)
+                default: indicator(.labelColor)
                 }
-                if reload || Date().timeIntervalSince(lastHistory) > 60 {
-                    let closed:[Pull] = try await api.get(base+"/pulls?state=closed&per_page=20&sort=updated&direction=desc")
-                    try Task.checkCancellation()
-                    merged = closed.filter { $0.merged_at != nil }
-                    lastHistory = Date()
-                }
-                var all:[Job] = []
-                let recent = Array(runs.prefix(6))
-                cache = cache.filter { k,_ in recent.contains { $0.id == k } }
-                for run in recent {
-                    if !run.active, let old = cache[run.id], old.0 == run.updated_at {
-                        all += old.1
-                    } else {
-                        let page:Jobs = try await api.get(base+"/actions/runs/\(run.id)/jobs?per_page=100")
-                        try Task.checkCancellation()
-                        all += page.jobs
-                        if !run.active { cache[run.id] = (run.updated_at,page.jobs) }
-                    }
-                }
-                jobs = all.filter { $0.status != "completed" } + all.filter { $0.status == "completed" }
                 updated = Date()
                 self.error = ""
-                let latest = runs.first
-                let color:NSColor
-                if runs.contains(where: \.active) { color = .systemYellow }
-                else if latest?.failed == true { color = .systemRed }
-                else if let date = merged.first?.merged_at, Date().timeIntervalSince(date) < 120 { color = .systemPurple }
-                else if latest?.conclusion == "success" { color = .systemGreen }
-                else { color = .labelColor }
-                indicator(color)
+                if closed || reload || Date().timeIntervalSince(lastHistory) > 60 {
+                    let past = try await api.pullList(repo,merged:true)
+                    try Task.checkCancellation()
+                    merged = past
+                    lastHistory = Date()
+                }
+                if reload || Date().timeIntervalSince(lastRunners) >= 10 {
+                    do {
+                        let fleet:Fleet = try await api.get(base+"/actions/runners?per_page=100")
+                        try Task.checkCancellation()
+                        runners = fleet.runners.sorted { $0.name < $1.name }
+                        runnerError = ""
+                    } catch {
+                        try Task.checkCancellation()
+                        runners = []
+                        runnerError = error.localizedDescription
+                    }
+                    lastRunners = Date()
+                }
+                if reload || Date().timeIntervalSince(lastRuns) >= 10 || selectedRun != nil {
+                    do {
+                        let page:Runs = try await api.get(base+"/actions/runs?per_page=10")
+                        try Task.checkCancellation()
+                        let old = runs.first { $0.id == selectedRun }
+                        runs = Array(page.workflow_runs.prefix(10))
+                        runIssue = ""
+                        lastRuns = Date()
+                        if let id = selectedRun {
+                            if let new = runs.first(where:{ $0.id == id }) {
+                                if !detailBusy && (reload || new.active || old?.updated_at != new.updated_at || old?.active == true) { loadRun(id) }
+                            } else { selectRun(nil) }
+                        }
+                    } catch { try Task.checkCancellation(); runIssue = error.localizedDescription }
+                }
             } catch {
-                if !Task.isCancelled { self.error = error.localizedDescription; indicator(.systemRed) }
+                if !Task.isCancelled { self.error = error.localizedDescription }
             }
         }
     }
+    func selectRun(_ id:Int?) {
+        detailTask?.cancel()
+        jobs = []; artifacts = []; detailIssue = ""; detailBusy = false
+        selectedRun = id
+        if let id { loadRun(id) }
+    }
+    func loadRun(_ id:Int) {
+        guard let api, !detailBusy else { return }
+        detailBusy = true
+        let path = "/repos/\(repo)/actions/runs/\(id)"
+        detailTask = Task {
+            defer { if !Task.isCancelled { detailBusy = false } }
+            do {
+                let list = try await api.jobList(path)
+                try Task.checkCancellation()
+                jobs = list
+                let files:Artifacts = try await api.get(path+"/artifacts?per_page=100")
+                try Task.checkCancellation()
+                artifacts = files.artifacts.filter { !$0.expired }
+                detailIssue = ""
+            } catch { if !Task.isCancelled { detailIssue = error.localizedDescription } }
+        }
+    }
     func perform() {
-        guard let action = command, let api, !sending else { return }
+        guard !readOnly, let action = command, let api, !sending else { return }
         let target = repo
         command = nil
         sending = true
         note = ""
         Task {
             do {
-                switch action {
-                case .merge(let p): try await api.merge(target,p); note = "PR #\(p.id) flettet."
-                case .retry(let r): try await api.retry(target,r); note = "Genkørsel bestilt."
-                }
+                try await action.send(api,target)
+                note = "GitHub har accepteret handlingen."
                 lastHistory = .distantPast
-                cache = [:]
+                lastRuns = .distantPast
             } catch { note = error.localizedDescription }
             sending = false
-            refresh()
+            work?.cancel()
+            busy = false
+            refresh(reload:true)
+        }
+    }
+    func checkUpdate(force:Bool) {
+        guard let api, force || Date().timeIntervalSince(lastUpdate) > 900 else { return }
+        lastUpdate = Date()
+        updateTask?.cancel()
+        updateTask = Task {
+            do {
+                let item:Release = try await api.get(Release.path+"/latest")
+                try Task.checkCancellation()
+                release = item.newer(than:version) ? item : nil
+                updateMessage = release == nil ? "Du har den nyeste version." : "Ny version: "+item.version
+            } catch { if !Task.isCancelled { updateMessage = "Kan ikke søge efter opdateringer. Kontrollér adgang til direhawks/gitpulse." } }
+        }
+    }
+    func install() {
+        guard let api, let update = release, !sending, update.newer(than:version) else { return }
+        sending = true
+        note = "Henter og kontrollerer GitPulse "+update.version+"…"
+        let target = Bundle.main.bundleURL
+        Task {
+            do {
+                let data = try await update.download(api)
+                let backup = try await Task.detached {
+                    try Release.replace(data,version:update.version,target:target)
+                }.value
+                do {
+                    let config = NSWorkspace.OpenConfiguration()
+                    config.createsNewApplicationInstance = true
+                    _ = try await NSWorkspace.shared.openApplication(at:target,configuration:config)
+                    try? FileManager.default.removeItem(at:backup)
+                    NSApp.terminate(nil)
+                } catch {
+                    _ = try FileManager.default.replaceItemAt(target,withItemAt:backup)
+                    throw Problem("Genstart mislykkedes. Den tidligere version er gendannet.")
+                }
+            } catch { note = error.localizedDescription; sending = false }
         }
     }
 }

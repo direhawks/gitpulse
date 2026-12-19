@@ -17,8 +17,8 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <key>CFBundleExecutable</key><string>GitPulse</string>
 <key>CFBundleIdentifier</key><string>dk.direhawks.GitPulse</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>1.1</string>
-<key>CFBundleVersion</key><string>2</string>
+<key>CFBundleShortVersionString</key><string>1.2</string>
+<key>CFBundleVersion</key><string>3</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>LSUIElement</key><true/>
 <key>CFBundleIconFile</key><string>AppIcon</string>
@@ -26,7 +26,7 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 </dict></plist>
 PLIST
 plutil -lint "$app/Contents/Info.plist"
-xcrun swiftc -swift-version 5 GitHub.swift Tests/main.swift -o "$tmp/tests"
+xcrun swiftc -swift-version 5 GitHub.swift Activity.swift Updates.swift Tests/main.swift -o "$tmp/tests"
 "$tmp/tests"
 bin="$app/Contents/MacOS/GitPulse"
 for cpu in arm64 x86_64; do
@@ -37,13 +37,11 @@ lipo "$bin" -verify_arch arm64 x86_64
 codesign --force --sign - --options runtime "$app"
 codesign --verify --strict --verbose "$app"
 "$bin" --smoke-test
-ln -s /Applications "$tmp/stage/Applications"
-dmg=out/GitPulse-1.1.dmg
-hdiutil create -quiet -ov -format UDZO -volname GitPulse -srcfolder "$tmp/stage" "$dmg"
-hdiutil verify "$dmg"
-hdiutil attach -nobrowse -readonly -mountpoint "$tmp/mounted" "$dmg"
-trap 'hdiutil detach "$tmp/mounted" || true; rm -rf "$tmp"' EXIT
-codesign --verify --strict "$tmp/mounted/GitPulse.app"
-"$tmp/mounted/GitPulse.app/Contents/MacOS/GitPulse" --smoke-test
-test -L "$tmp/mounted/Applications"
-shasum -a 256 "$dmg"
+version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist")
+zip="out/GitPulse-$version.zip"
+ditto -c -k --keepParent --norsrc "$app" "$zip"
+mkdir -p "$tmp/test/GitPulse.app"
+echo previous > "$tmp/test/GitPulse.app/old"
+"$tmp/tests" "$zip" "$version" "$tmp/test/GitPulse.app"
+"$tmp/test/GitPulse.app/Contents/MacOS/GitPulse" --smoke-test
+shasum -a 256 "$zip"

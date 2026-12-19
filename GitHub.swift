@@ -53,21 +53,15 @@ struct Runner: Decodable, Identifiable {
     var online: Bool { status == "online" }
 }
 struct Fleet: Decodable { let runners: [Runner] }
-struct Pull: Decodable, Identifiable {
-    struct Head: Decodable { let sha: String }
-    let number: Int
-    let title, html_url: String
-    let draft: Bool?
-    let head: Head
-    let merged_at: Date?
-    var id: Int { number }
-}
 struct Run: Decodable, Identifiable {
     let id: Int
     let name: String?
     let html_url, status: String
     let conclusion, head_branch: String?
     let updated_at: Date
+    let workflow_id: Int?
+    let display_title, event: String?
+    let created_at: Date?
     var active: Bool { status != "completed" }
     var failed: Bool { ["failure","timed_out","action_required"].contains(conclusion ?? "") }
 }
@@ -75,6 +69,7 @@ struct Runs: Decodable { let workflow_runs: [Run] }
 struct Job: Decodable, Identifiable {
     let id: Int
     let name, html_url, status: String
+    let steps:[JobStep]?
     let runner_name, conclusion: String?
     let started_at, completed_at: Date?
     var seconds: Int? {
@@ -104,7 +99,7 @@ struct GitHub {
               url.host == (token.isEmpty ? "github.com" : "api.github.com") else { throw Problem("Ugyldig adresse.") }
         var req = URLRequest(url:url,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:20)
         req.httpMethod = method
-        req.setValue("GitPulse/1.1",forHTTPHeaderField:"User-Agent")
+        req.setValue("GitPulse/1.2",forHTTPHeaderField:"User-Agent")
         req.setValue("application/json",forHTTPHeaderField:"Accept")
         if !token.isEmpty { req.setValue("Bearer "+token,forHTTPHeaderField:"Authorization") }
         if let body, token.isEmpty {
@@ -202,10 +197,7 @@ struct GitHub {
     }
     func merge(_ repo:String, _ pull:Pull) async throws {
         let result: MergeResult = try Self.decode(await Self.request("https://api.github.com/repos/\(repo)/pulls/\(pull.number)/merge",
-            token:token,method:"PUT",body:["sha":pull.head.sha]))
+            token:token,method:"PUT",body:["sha":pull.headRefOid]))
         if !result.merged { throw Problem("PR kunne ikke flettes.") }
-    }
-    func retry(_ repo:String, _ run:Run) async throws {
-        _ = try await Self.request("https://api.github.com/repos/\(repo)/actions/runs/\(run.id)/rerun-failed-jobs",token:token,method:"POST")
     }
 }
