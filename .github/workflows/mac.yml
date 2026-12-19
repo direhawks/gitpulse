@@ -1,7 +1,7 @@
 name: GitPulse macOS
 on:
   push:
-    branches: [build/gitpulse-1.0, main]
+    branches: [main]
     paths: ['**.swift', 'build.sh', 'Icon.png', '.github/workflows/mac.yml']
   workflow_dispatch:
 permissions:
@@ -20,7 +20,7 @@ jobs:
           name: GitPulse-macOS
           path: out/GitPulse-1.0.dmg
           if-no-files-found: error
-          retention-days: 2
+          retention-days: 1
   publish:
     needs: mac
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release GitPulse 1.0 [publish]')
@@ -40,3 +40,18 @@ jobs:
           gh release create v1.0 GitPulse-1.0.dmg --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" --title "GitPulse 1.0" \
             --notes "Første testversion til macOS 13+ (Intel og Apple Silicon). Ad hoc-signeret uden Apple-notarisering. Se README for OAuth-opsætning. SHA-256: $digest"
+          gh release download v1.0 --repo "$GITHUB_REPOSITORY" --pattern GitPulse-1.0.dmg --dir verified
+          echo "$digest  verified/GitPulse-1.0.dmg" | sha256sum --check
+          echo "SHA256 $digest"
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          path: source
+      - name: Remove merged build branch only if unchanged
+        working-directory: source
+        run: |
+          ref=refs/heads/build/gitpulse-1.0
+          expected=$(git rev-parse HEAD^)
+          if [ "$(git ls-remote origin "$ref" | cut -f1)" = "$expected" ]; then
+            git push --force-with-lease="$ref:$expected" origin ":$ref"
+          fi
