@@ -1,4 +1,4 @@
-# GitPulse 1.7
+# GitPulse 1.8
 
 Dansk menulinjeapp til macOS 13+ på Intel og Apple Silicon.
 
@@ -14,6 +14,8 @@ Dansk menulinjeapp til macOS 13+ på Intel og Apple Silicon.
 ## Installation
 
 Brug den røde **Opdater**-knap fra version 1.2. Ved ny installation kan du [hente ZIP-filen](https://github.com/direhawks/gitpulse/releases/latest), pakke den ud og flytte GitPulse til Programmer. Fra 1.5 kræver udgivelser en fast signeringsidentitet. Appen er ikke notariseret af Apple. Du kan blive bedt om at godkende Nøglering igen ved overgangen.
+
+Fra 1.8 håndterer en separat signeret tjeneste Nøglering. Første overførsel kan kræve din Mac-adgangskode. GitPulse kontrollerer afviste login og fornyer automatisk adgangen, når GitHub udsteder en fornyelsesnøgle. Ved tilbagekaldt adgang kan du vælge **Forbind igen**. De to seneste opdateringspakker bevares sammen med hele versionshistorikken.
 
 Opret en [OAuth-app](https://github.com/settings/applications/new) med repoets URL som hjemmeside og callback. Aktivér **Enable Device Flow**. Indsæt kun Client ID i GitPulse. OAuth-tilladelsen `repo` giver læse- og skriveadgang, også til private repos. Tokenet gemmes i Nøglering. Skrivebeskyttelse gælder lokalt i appen.
 

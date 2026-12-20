@@ -39,6 +39,10 @@ struct GitPulse {
                 precondition(size.width >= 480 && size.height > 100 && size.height < 850)
                 print("Panel OK",size)
             }
+            if Bundle.main.object(forInfoDictionaryKey:"GitPulseLeaf") != nil {
+                try! Vault.call("probe")
+                print("Signed XPC keychain round trip OK")
+            }
             print("Bundle OK")
             return
         }

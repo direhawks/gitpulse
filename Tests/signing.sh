@@ -24,3 +24,9 @@ export GITPULSE_CERT_SHA256=$(openssl x509 -in "$dir/cert" -outform DER | shasum
 bash sign.sh "$dir/test.zip"
 ditto -x -k "$dir/test.zip" "$dir/check"
 "$dir/check/GitPulse.app/Contents/MacOS/GitPulse" --smoke-test
+cp "$1" "$dir/next.zip"
+bash sign.sh "$dir/next.zip" "$dir/test.zip"
+ditto -x -k "$dir/next.zip" "$dir/next"
+relative=GitPulse.app/Contents/XPCServices/dk.direhawks.GitPulse.Vault.xpc/Contents/MacOS/Vault
+cmp "$dir/check/$relative" "$dir/next/$relative"
+echo "Vault binary continuity OK"

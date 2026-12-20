@@ -18,8 +18,8 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <key>CFBundleExecutable</key><string>GitPulse</string>
 <key>CFBundleIdentifier</key><string>dk.direhawks.GitPulse</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>1.7</string>
-<key>CFBundleVersion</key><string>8</string>
+<key>CFBundleShortVersionString</key><string>1.8</string>
+<key>CFBundleVersion</key><string>9</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>LSUIElement</key><true/>
 <key>CFBundleIconFile</key><string>AppIcon</string>
@@ -36,6 +36,16 @@ for cpu in arm64 x86_64; do
 done
 lipo -create "$tmp/arm64" "$tmp/x86_64" -output "$bin"
 lipo "$bin" -verify_arch arm64 x86_64
+vault="$app/Contents/XPCServices/dk.direhawks.GitPulse.Vault.xpc"
+mkdir -p "$vault/Contents/MacOS"
+cp VaultService/Info.plist "$vault/Contents/Info.plist"
+sourceID=$(shasum -a 256 VaultProtocol.swift VaultService/main.swift VaultService/Info.plist | shasum -a 256 | cut -d" " -f1)
+/usr/libexec/PlistBuddy -c "Add :VaultSource string $sourceID" "$vault/Contents/Info.plist"
+for cpu in arm64 x86_64; do
+  xcrun swiftc -swift-version 5 -O -target "$cpu-apple-macos13.0" VaultProtocol.swift VaultService/main.swift -o "$tmp/vault-$cpu"
+done
+lipo -create "$tmp/vault-arm64" "$tmp/vault-x86_64" -output "$vault/Contents/MacOS/Vault"
+codesign --force --sign - --options runtime "$vault"
 codesign --force --sign - --options runtime "$app"
 codesign --verify --strict --verbose "$app"
 "$bin" --smoke-test

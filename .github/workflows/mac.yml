@@ -7,7 +7,7 @@ permissions:
   actions: read
 jobs:
   sign:
-    if: startsWith(github.event.head_commit.message, 'Release GitPulse 1.7 [publish]')
+    if: startsWith(github.event.head_commit.message, 'Release GitPulse 1.8 [publish]')
     runs-on: macos-15
     timeout-minutes: 8
     steps:
@@ -20,22 +20,23 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          run=$(bash .github/check-pr.sh "$(git rev-parse HEAD^2)" 1.7)
+          run=$(bash .github/check-pr.sh "$(git rev-parse HEAD^2)" 1.8)
           echo "PR run $run"
           gh run download "$run" -R "$GITHUB_REPOSITORY" -n candidate -D out
           test "$(cat out/tree.txt)" = "$(git rev-parse 'HEAD^{tree}')"
+          gh release download -R "$GITHUB_REPOSITORY" -p 'GitPulse-*.zip' -D previous
           cd out
-          test "$(shasum -a 256 GitPulse-1.7.zip)" = "$(cat SHA256SUMS)"
+          test "$(shasum -a 256 GitPulse-1.8.zip)" = "$(cat SHA256SUMS)"
       - name: Sign release
         env:
           GITPULSE_P12: ${{ secrets.GITPULSE_P12 }}
           GITPULSE_P12_PASSWORD: ${{ secrets.GITPULSE_P12_PASSWORD }}
           GITPULSE_CERT_SHA256: ${{ vars.GITPULSE_CERT_SHA256 }}
-        run: bash sign.sh out/GitPulse-1.7.zip
+        run: bash sign.sh out/GitPulse-1.8.zip previous/GitPulse-*.zip
       - uses: actions/upload-artifact@v4
         with:
           name: GitPulse-macOS
-          path: out/GitPulse-1.7.zip
+          path: out/GitPulse-1.8.zip
           if-no-files-found: error
           retention-days: 1
   publish:
@@ -52,16 +53,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          digest=$(sha256sum GitPulse-1.7.zip | cut -d' ' -f1)
-          gh release create v1.7 GitPulse-1.7.zip --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" --title "GitPulse 1.7" \
-            --notes "Separate PR-checks og signering af den testede ZIP efter merge. SHA-256: $digest"
-          gh release download v1.7 --repo "$GITHUB_REPOSITORY" --pattern GitPulse-1.7.zip --dir verified
-          echo "$digest  verified/GitPulse-1.7.zip" | sha256sum --check
+          digest=$(sha256sum GitPulse-1.8.zip | cut -d' ' -f1)
+          gh release create v1.8 GitPulse-1.8.zip --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "GitPulse 1.8" \
+            --notes "Separat signeret nøgleringstjeneste, kontrol af login ved HTTP 401 og automatisk fornyelse, når GitHub tilbyder det. SHA-256: $digest"
+          gh release download v1.8 --repo "$GITHUB_REPOSITORY" --pattern GitPulse-1.8.zip --dir verified
+          echo "$digest  verified/GitPulse-1.8.zip" | sha256sum --check
           echo "SHA256 $digest"
           for attempt in 1 2 3 4; do
-            if gh api "repos/$GITHUB_REPOSITORY/releases/latest" | jq -e --arg hash "sha256:$digest" '.tag_name == "v1.7" and (.assets | any(.name == "GitPulse-1.7.zip" and .digest == $hash and .size > 0 and .size < 60000000))'; then
-              echo "GitPulse 1.7 update metadata verified"
+            if gh api "repos/$GITHUB_REPOSITORY/releases/latest" | jq -e --arg hash "sha256:$digest" '.tag_name == "v1.8" and (.assets | any(.name == "GitPulse-1.8.zip" and .digest == $hash and .size > 0 and .size < 60000000))'; then
+              echo "GitPulse 1.8 update metadata verified"
               exit 0
             fi
             sleep 5
@@ -71,10 +72,15 @@ jobs:
         with:
           fetch-depth: 2
           path: source
+      - name: Keep two verified release ZIPs
+        working-directory: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/retain-zips.py v1.8
       - name: Remove merged build branch only if unchanged
         working-directory: source
         run: |
-          ref=refs/heads/build/gitpulse-1.7
+          ref=refs/heads/build/gitpulse-1.8
           expected=$(git rev-parse HEAD^2)
           if [ "$(git ls-remote origin "$ref" | cut -f1)" = "$expected" ]; then
             git push --force-with-lease="$ref:$expected" origin ":$ref"
