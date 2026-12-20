@@ -1,5 +1,13 @@
 import Foundation
 
+if CommandLine.arguments.count == 4 {
+    let a = CommandLine.arguments
+    let backup = try Release.replace(Data(contentsOf:URL(fileURLWithPath:a[1])),version:a[2],target:URL(fileURLWithPath:a[3]))
+    precondition(FileManager.default.fileExists(atPath:backup.path))
+    print("ZIP replacement and backup OK")
+    exit(0)
+}
+
 func selfTest() throws {
     let empty: Fleet = try GitHub.decode(Data(#"{"runners":[]}"#.utf8))
     precondition(empty.runners.isEmpty)
@@ -64,12 +72,6 @@ func activityTests() throws {
     print("PR signals and update checks passed")
 }
 try activityTests()
-if CommandLine.arguments.count == 4 {
-    let a = CommandLine.arguments
-    let backup = try Release.replace(Data(contentsOf:URL(fileURLWithPath:a[1])),version:a[2],target:URL(fileURLWithPath:a[3]))
-    precondition(FileManager.default.fileExists(atPath:backup.path))
-    print("ZIP replacement and backup OK")
-}
 if let token = ProcessInfo.processInfo.environment["GITPULSE_CI_READ_TOKEN"] {
     let client = GitHub(token:token)
     let project = "direhawks/gitpulse"
