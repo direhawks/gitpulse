@@ -7,11 +7,15 @@ struct Panel: View {
     @State private var settings = false
     @State private var expanded = false
     let tabs = ["Oversigt","Pulls","Actions"]
-    @State private var selectedPull:Int?
+    @State private var selectedPull:String?
     @State private var selectedJob:Int?
     @State private var askUpdate = false
     private let mint = Color(red:0.39,green:0.84,blue:0.65)
     private let dark = Color(red:0.09,green:0.095,blue:0.11)
+    init(m:Model, expandedID:String? = nil) {
+        self.m = m
+        _selectedPull = State(initialValue:expandedID)
+    }
     var body: some View {
         VStack(spacing:12) {
             HStack {
@@ -58,7 +62,7 @@ struct Panel: View {
         .padding(16).frame(width:490)
         .background(Color(red:0.135,green:0.14,blue:0.16))
         .preferredColorScheme(.dark).environment(\.colorScheme,.dark).tint(.mint)
-        .onChange(of:m.repo) { _ in expanded = false; selectedPull = nil; selectedJob = nil; tab = 0 }
+        .onChange(of:m.repo) { _ in expanded = false; selectedPull = nil; selectedJob = nil }
         .onChange(of:tab) { _ in selectedPull = nil; selectedJob = nil; m.selectRun(nil) }
     }
     @ViewBuilder var login: some View {
@@ -89,21 +93,59 @@ struct Panel: View {
             Link("Registrer en OAuth-app på GitHub",destination:URL(string:"https://github.com/settings/applications/new")!)
         }
     }
-    var preferences:some View {
-        VStack(alignment:.leading,spacing:12) {
-            Label("Logget ind som "+m.account,systemImage:"person.crop.circle").font(.headline)
-            Toggle("Skrivebeskyttet tilstand",isOn:$m.readOnly)
-            Text("GitPulse "+m.version+" · "+m.updateMessage).font(.caption)
-            Button("Søg efter opdateringer") { m.checkUpdate(force:true) }
-            if !m.runnerError.isEmpty { Text("Runners · "+m.runnerError).font(.caption) }
-            Text("Log ud for at fjerne login fra Nøglering og skifte konto.")
-            Link("Administrer adgang på GitHub",destination:URL(string:"https://github.com/settings/applications")!)
-            Button("Log ud") { m.logout(); settings = false; tab = 0 }.disabled(m.sending)
-        }.frame(maxWidth:.infinity,alignment:.leading)
+    var scopeMenu:some View {
+        Menu {
+            Button("Følg valgt repo") { m.choose([]) }
+            Divider()
+            ForEach(m.repos,id:\.self) { name in
+                Toggle(name,isOn:Binding(get:{ m.overviewRepos.contains(name) },set:{ yes in
+                    var names = m.overviewRepos
+                    if yes { names.append(name) } else { names.removeAll { $0 == name } }
+                    m.choose(names)
+                }))
+            }
+        } label: {
+            Label(m.overview.isEmpty ? "Oversigt · valgt repo" : "Oversigt · "+String(m.overview.count)+" valgte",systemImage:"square.stack")
+        }.disabled(m.sending).help(m.overviewRepos.joined(separator:", "))
     }
-    func duration(_ s:Int?) -> String {
-        guard let s else { return "–" }
-        return s < 60 ? "\(s) s" : String(format:"%dm %02ds",s/60,s%60)
+    func card<C:View>(_ title:String,_ icon:String,@ViewBuilder content:()->C) -> some View {
+        VStack(alignment:.leading,spacing:10) {
+            Label(title,systemImage:icon).font(.headline).foregroundStyle(mint)
+            content()
+        }.frame(maxWidth:.infinity,alignment:.leading).padding(13)
+        .background(.white.opacity(0.038),in:RoundedRectangle(cornerRadius:11))
+        .overlay(RoundedRectangle(cornerRadius:11).stroke(.white.opacity(0.07)))
+    }
+    var preferences:some View {
+        ScrollView {
+            VStack(spacing:12) {
+                card("Visning og opdatering","slider.horizontal.3") {
+                    HStack {
+                        Text("Hent nye data hvert")
+                        Spacer()
+                        Picker("Interval",selection:$m.interval) {
+                            ForEach([1,5,10,30,60,120],id:\.self) { n in Text("\(n) sek.").tag(n) }
+                        }.labelsHidden().frame(width:105)
+                    }
+                    Divider()
+                    scopeMenu
+                    Text("Pulls og Actions følger altid repoet øverst.").font(.caption).foregroundStyle(.secondary)
+                }
+                card("GitHub · "+m.account,"person.crop.circle") {
+                    Toggle("Skrivebeskyttet tilstand",isOn:$m.readOnly).toggleStyle(.switch).controlSize(.small)
+                    if !m.runnerError.isEmpty { Text(m.runnerError).font(.caption) }
+                    HStack {
+                        Link("Administrer adgang",destination:URL(string:"https://github.com/settings/applications")!)
+                        Spacer()
+                        Button("Log ud") { m.logout(); settings = false; tab = 0 }.disabled(m.sending)
+                    }
+                }
+                card("GitPulse "+m.version,"arrow.down.circle") {
+                    Text(m.updateMessage).font(.callout).foregroundStyle(.secondary)
+                    Button("Søg efter opdateringer") { m.checkUpdate(force:true) }
+                }
+            }.padding(.trailing,16)
+        }.frame(height:385)
     }
     func label(_ s:String) -> String {
         ["success":"Gennemført","failure":"Fejlet","in_progress":"Kører","queued":"I kø","cancelled":"Annulleret","skipped":"Sprunget over","waiting":"Venter","timed_out":"Tidsgrænse nået"][s.lowercased()] ?? s
@@ -133,6 +175,7 @@ extension Panel {
                     Button { tab = i } label: {
                         Text(tabs[i]).font(.system(size:12,weight:.medium))
                             .frame(maxWidth:.infinity).padding(.vertical,6)
+                            .contentShape(Rectangle())
                             .foregroundStyle(tab == i ? Color.white : .white.opacity(0.65))
                             .background(tab == i ? Color.white.opacity(0.19) : .clear,in:RoundedRectangle(cornerRadius:7))
                     }.buttonStyle(.plain)
@@ -143,7 +186,7 @@ extension Panel {
             }
             if let action = m.command {
                 VStack {
-                    Text(action.label+" i "+m.repo+"?").lineLimit(3)
+                    Text(action.label+" i "+action.target(m.repo)+"?").lineLimit(3)
                     HStack {
                         Button("Annuller") { m.command = nil }
                         Button("Bekræft") { m.perform() }.disabled(m.sending || m.readOnly)
@@ -152,10 +195,10 @@ extension Panel {
             }
             ScrollView {
                 VStack(alignment:.leading,spacing:10) {
-                    if tab == 0 { fleet }
+                    if tab == 0 { fleet; scopeMenu }
                     if tab == 2 { actions }
                     else { pullList }
-                }.frame(maxWidth:.infinity,alignment:.leading).padding(.trailing,2)
+                }.frame(maxWidth:.infinity,alignment:.leading).padding(.trailing,16)
             }.frame(height:385).id(String(tab)+m.repo)
         }
     }
@@ -175,7 +218,7 @@ extension Panel {
                         Spacer()
                         HStack(spacing:4) {
                             ForEach(m.runners.prefix(12)) { r in
-                                RoundedRectangle(cornerRadius:3).fill(r.online ? mint : Color.red)
+                                RunnerLight(runner:r)
                                     .frame(width:10,height:10).help(r.name)
                             }
                         }
@@ -188,7 +231,7 @@ extension Panel {
                 if expanded {
                     ForEach(m.runners) { r in
                         HStack {
-                            Circle().fill(r.online ? mint : Color.red).frame(width:7,height:7)
+                            RunnerLight(runner:r).frame(width:7,height:7)
                             Text(r.name); Spacer()
                             Text(!r.online ? "Offline" : (r.busy ? "Aktiv" : "Ledig")).foregroundStyle(.secondary)
                         }.font(.callout)
@@ -218,7 +261,7 @@ extension Panel {
                     Image(systemName:p.mergedAt == nil ? "arrow.triangle.branch" : "arrow.triangle.merge").foregroundStyle(tint)
                     VStack(alignment:.leading,spacing:2) {
                         Text(p.title).fontWeight(.semibold).lineLimit(2)
-                        Text("#\(p.id) · "+(p.mergedAt?.formatted() ?? p.summary)).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                        Text((tab == 0 ? p.source+" " : "")+"#\(p.number) · "+(p.mergedAt?.formatted() ?? p.summary)).font(.callout).foregroundStyle(.secondary).lineLimit(1)
                     }
                     Spacer()
                 }.contentShape(Rectangle())
@@ -241,8 +284,8 @@ extension Panel {
                     Image(systemName:check.passed ? "checkmark" : symbol(check.result)).foregroundStyle(check.passed ? mint : color(check.result))
                     Text(check.title).lineLimit(1)
                     Spacer()
-                    if let id = check.runID, check.result == "FAILURE" { control("Genkør",.failed(id)) }
-                    if let link = check.link { external("Detaljer",link) }
+                    if let id = check.runID, check.result == "FAILURE" { control("Genkør",.failed(id,p.source)) }
+                    ClockBadge(start:check.startedAt,end:check.completedAt,active:check.running)
                 }
             }
             let total = p.rollup?.contexts.totalCount ?? 0
@@ -295,7 +338,7 @@ extension Panel {
             HStack {
                 if r.active { control("Annuller kørsel",.cancel(r.id)) }
                 else {
-                    if r.failed { control("Genkør fejlede",.failed(r.id)) }
+                    if r.failed { control("Genkør fejlede",.failed(r.id,m.repo)) }
                     control("Genkør alle",.all(r.id))
                 }
                 if let workflow = r.workflow_id, let ref = r.head_branch { control("Start ny",.dispatch(workflow,ref)) }
@@ -320,7 +363,7 @@ extension Panel {
                     Text((job.runner_name ?? label(state))+" · \(steps.filter{$0.status == "completed"}.count)/\(steps.count) trin").font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Text(duration(job.seconds)).monospacedDigit()
+                ClockBadge(start:job.started_at,end:job.completed_at,active:job.status == "in_progress")
                 Image(systemName:selectedJob == job.id ? "chevron.down" : "chevron.right").font(.caption)
             }.contentShape(Rectangle())
         }.buttonStyle(.plain)
@@ -333,6 +376,34 @@ extension Panel {
                 external("Vis log",job.html_url)
                 if job.status == "completed" { control("Genkør job",.job(job.id)) }
             }
+        }
+    }
+}
+
+private struct RunnerLight:View {
+    let runner:Runner
+    @Environment(\.accessibilityReduceMotion) var reduce
+    var body:some View {
+        let moving = runner.online && runner.busy && !reduce
+        TimelineView(.animation(minimumInterval:1.0/20,paused:!moving)) { context in
+            RoundedRectangle(cornerRadius:3)
+                .fill(!runner.online ? Color.red : (runner.busy ? Color.yellow : Color.mint))
+                .opacity(moving ? 0.71 + 0.29*cos(context.date.timeIntervalSinceReferenceDate * .pi / 1.4) : 1)
+        }
+    }
+}
+
+private struct ClockBadge:View {
+    let start,end:Date?
+    let active:Bool
+    var body:some View {
+        TimelineView(.periodic(from:.now,by:1)) { context in
+            let live = active && start != nil
+            Label(Check.elapsed(start:start,end:end,active:active,now:context.date),systemImage:live ? "stopwatch" : "clock")
+                .font(.system(size:11,weight:.medium,design:.rounded)).monospacedDigit()
+                .foregroundStyle(live ? Color.yellow : Color.secondary)
+                .padding(.horizontal,7).padding(.vertical,4)
+                .background((live ? Color.yellow : Color.white).opacity(0.08),in:Capsule()).fixedSize()
         }
     }
 }

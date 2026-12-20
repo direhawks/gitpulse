@@ -1,7 +1,7 @@
 name: GitPulse macOS
 on:
   push:
-    branches: [main]
+    branches: [main, build/gitpulse-1.3]
     paths: ['**.swift', 'build.sh', 'Icon.png', '.github/workflows/mac.yml']
   workflow_dispatch:
 permissions:
@@ -20,16 +20,17 @@ jobs:
           persist-credentials: false
       - run: bash build.sh
         env:
+          PREVIEW: "1"
           GITPULSE_CI_READ_TOKEN: ${{ github.token }}
       - uses: actions/upload-artifact@v4
         with:
           name: GitPulse-macOS
-          path: out/GitPulse-1.2.dmg
+          path: out/GitPulse-1.3.zip
           if-no-files-found: error
           retention-days: 1
   publish:
     needs: mac
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release GitPulse 1.2 [publish]')
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release GitPulse 1.3 [publish]')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -37,17 +38,17 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: GitPulse-macOS
-      - name: Publish verified DMG
+      - name: Publish verified ZIP
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          digest=$(sha256sum GitPulse-1.2.dmg | cut -d' ' -f1)
-          gh release create v1.2 GitPulse-1.2.dmg --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" --title "GitPulse 1.2" \
-            --notes "Udfoldelige PR’er og Actions, tre faner og opdatering fra GitPulse. Afslut GitPulse, åbn DMG-filen og erstat appen i Programmer. Version til macOS 13+ (Intel og Apple Silicon). Ad hoc-signeret uden Apple-notarisering. Se README for OAuth-opsætning. SHA-256: $digest"
-          gh release download v1.2 --repo "$GITHUB_REPOSITORY" --pattern GitPulse-1.2.dmg --dir verified
-          echo "$digest  verified/GitPulse-1.2.dmg" | sha256sum --check
+          digest=$(sha256sum GitPulse-1.3.zip | cut -d' ' -f1)
+          gh release create v1.3 GitPulse-1.3.zip --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "GitPulse 1.3" \
+            --notes "Testtider, flere repos i Oversigt, justerbart interval og forbedret vindue. SHA-256: $digest"
+          gh release download v1.3 --repo "$GITHUB_REPOSITORY" --pattern GitPulse-1.3.zip --dir verified
+          echo "$digest  verified/GitPulse-1.3.zip" | sha256sum --check
           echo "SHA256 $digest"
       - uses: actions/checkout@v4
         with:
@@ -56,7 +57,7 @@ jobs:
       - name: Remove merged build branch only if unchanged
         working-directory: source
         run: |
-          ref=refs/heads/build/gitpulse-1.2
+          ref=refs/heads/build/gitpulse-1.3
           expected=$(git rev-parse HEAD^)
           if [ "$(git ls-remote origin "$ref" | cut -f1)" = "$expected" ]; then
             git push --force-with-lease="$ref:$expected" origin ":$ref"

@@ -4,6 +4,11 @@ import AppKit
 @main
 struct GitPulse {
     @MainActor static func main() {
+        #if SNAPSHOT
+        _ = NSApplication.shared
+        try! snapshot()
+        return
+        #endif
         if CommandLine.arguments.contains("--smoke-test") {
             precondition(Bundle.main.bundleIdentifier == "dk.direhawks.GitPulse")
             precondition(Bundle.main.url(forResource:"AppIcon",withExtension:"icns") != nil)
@@ -39,6 +44,15 @@ struct GitPulse {
     private let item = NSStatusBar.system.statusItem(withLength: 32)
     private let pop = NSPopover()
     private let model = Model()
+    private var outsideMonitor:Any?
+    private func dismiss() {
+        guard pop.isShown, !model.loggingIn, pop.contentViewController?.view.window?.attachedSheet == nil else { return }
+        pop.close()
+    }
+    func applicationDidResignActive(_ notification:Notification) { dismiss() }
+    func applicationWillTerminate(_ notification:Notification) {
+        if let outsideMonitor { NSEvent.removeMonitor(outsideMonitor) }
+    }
     func applicationDidFinishLaunching(_ notification: Notification) {
         let menu = NSMenu()
         let edit = NSMenu(title:"Rediger")
@@ -49,6 +63,9 @@ struct GitPulse {
         edit.addItem(withTitle:"Sæt ind",action:#selector(NSText.paste(_:)),keyEquivalent:"v")
         edit.addItem(withTitle:"Vælg alt",action:#selector(NSText.selectAll(_:)),keyEquivalent:"a")
         NSApp.mainMenu = menu
+        outsideMonitor = NSEvent.addGlobalMonitorForEvents(matching:[.leftMouseDown,.rightMouseDown,.otherMouseDown]) { [weak self] _ in
+            self?.dismiss()
+        }
         item.button?.target = self
         item.button?.action = #selector(toggle)
         pop.behavior = .transient

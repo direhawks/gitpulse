@@ -84,3 +84,9 @@ if let token = ProcessInfo.processInfo.environment["GITPULSE_CI_READ_TOKEN"] {
     let _:Release = try await client.get(Release.path+"/latest")
     print("GitHub read-only API checks passed")
 }
+let startTime = Date(timeIntervalSince1970:0)
+let endTime = startTime.addingTimeInterval(65)
+let later = startTime.addingTimeInterval(3672)
+precondition(Check.elapsed(start:startTime,end:nil,active:true,now:later) == "1:01:12")
+precondition(Check.elapsed(start:startTime,end:endTime,active:false,now:later) == "01:05")
+precondition(Check.elapsed(start:startTime,end:nil,active:false,now:later) == "–")
