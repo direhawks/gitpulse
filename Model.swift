@@ -2,11 +2,18 @@ import SwiftUI
 import AppKit
 
 enum Command {
-    case merge(Pull), failed(Int), all(Int), job(Int), cancel(Int), dispatch(Int,String)
+    case merge(Pull), failed(Int,String), all(Int), job(Int), cancel(Int), dispatch(Int,String)
+    func target(_ fallback:String) -> String {
+        switch self {
+        case .merge(let p): return p.source
+        case .failed(_,let source): return source
+        default: return fallback
+        }
+    }
     var label:String {
         switch self {
-        case .merge(let p): return "Merge #\(p.id) · \(p.title)"
-        case .failed(let id): return "Genkør fejlede jobs i #\(id)"
+        case .merge(let p): return "Merge #\(p.number) · \(p.title)"
+        case .failed(let id,_): return "Genkør fejlede jobs i #\(id)"
         case .all(let id): return "Genkør alle jobs i #\(id)"
         case .job(let id): return "Genkør job #\(id) og berørte jobs"
         case .cancel(let id): return "Stop kørsel #\(id)"
@@ -18,7 +25,7 @@ enum Command {
         var body:[String:String]?
         switch self {
         case .merge(let p): return try await api.merge(repo,p)
-        case .failed(let id): path = "runs/\(id)/rerun-failed-jobs"
+        case .failed(let id,_): path = "runs/\(id)/rerun-failed-jobs"
         case .all(let id): path = "runs/\(id)/rerun"
         case .job(let id): path = "jobs/\(id)/rerun"
         case .cancel(let id): path = "runs/\(id)/cancel"
@@ -54,7 +61,15 @@ enum Command {
     private var loginTask:Task<Void,Never>?
     private var timer:Task<Void,Never>?
     private var lastRepos = Date.distantPast
-    private var lastHistory = Date.distantPast
+    var visible = false
+    private var tab = 0
+    func changeTab(_ value:Int) {
+        tab = value
+        command = nil
+        work?.cancel()
+        busy = false
+        refresh()
+    }
     @Published var readOnly = UserDefaults.standard.bool(forKey:"readOnly") {
         didSet { UserDefaults.standard.set(readOnly,forKey:"readOnly"); command = nil }
     }
@@ -68,10 +83,22 @@ enum Command {
     private var detailTask:Task<Void,Never>?
     private var updateTask:Task<Void,Never>?
     private var lastUpdate = Date.distantPast
-    private var lastRunners = Date.distantPast
-    private var lastRuns = Date.distantPast
-    var version:String { Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "1.2" }
 
+
+    var version:String { Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "1.3" }
+
+    @Published var overview:[String] = []
+    @Published var interval = [1,5,10,30,60,120].first { $0 == UserDefaults.standard.integer(forKey:"poll") } ?? 10 {
+        didSet { UserDefaults.standard.set(interval,forKey:"poll"); schedule() }
+    }
+    var overviewRepos:[String] { overview.isEmpty ? [repo] : overview }
+    func choose(_ names:[String]) {
+        overview = names
+        UserDefaults.standard.set(names,forKey:"overview."+account)
+        work?.cancel(); busy = false; pulls = []; command = nil
+        indicator(.labelColor)
+        refresh()
+    }
     private var savedKey:String { "repo."+account }
     var valid:Bool {
         client.trimmingCharacters(in:.whitespacesAndNewlines).range(of:"^[A-Za-z0-9._-]{10,32}$",options:.regularExpression) != nil
@@ -84,10 +111,23 @@ enum Command {
         api = GitHub(token:token)
         account = "…"
         refresh()
+        schedule()
+    }
+    private var minimumDelay:Int {
+        // Keep headroom for repository lists, pagination and other clients.
+        let batches = (overviewRepos.count+7)/8
+        let graph = batches + (visible && tab == 1 ? 1 : 0)
+        let rest = visible && selectedRun != nil && runs.contains { $0.id == selectedRun && $0.active } ? 2 : 1
+        return max(graph,rest)
+    }
+    func schedule() {
         timer?.cancel()
+
         timer = Task { [weak self] in
             while !Task.isCancelled {
-                do { try await Task.sleep(nanoseconds: (self?.pulls.contains { $0.signal == .waiting } == true || self?.selectedRun != nil) ? 5_000_000_000 : 10_000_000_000) } catch { return }
+                let desired = self?.interval ?? 10
+                let seconds = max(desired,self?.minimumDelay ?? 1)
+                do { try await Task.sleep(nanoseconds: UInt64(seconds) * 1_000_000_000) } catch { return }
                 self?.refresh()
             }
         }
@@ -129,6 +169,7 @@ enum Command {
         updateTask?.cancel(); lastUpdate = .distantPast; release = nil; updateMessage = ""
         api = nil
         account = ""
+        overview = []
         repos = []
         lastRepos = .distantPast
         clear()
@@ -137,9 +178,9 @@ enum Command {
         work?.cancel()
         busy = false
         repo = ""
-        runners = []; pulls = []; merged = []; runs = []; selectRun(nil); runIssue = ""; lastRuns = .distantPast; lastRunners = .distantPast
+        runners = []; pulls = []; merged = []; runs = []; selectRun(nil); runIssue = ""
         runnerError = ""; error = ""; note = ""; updated = nil; command = nil
-        lastHistory = .distantPast
+
         indicator(.labelColor)
     }
     func select(_ name:String) {
@@ -165,6 +206,7 @@ enum Command {
                     let names = try await api.repositories()
                     try Task.checkCancellation()
                     repos = names
+                    overview = (UserDefaults.standard.stringArray(forKey:"overview."+account) ?? []).filter(names.contains)
                     lastRepos = Date()
                     if !names.contains(repo) {
                         let saved = UserDefaults.standard.string(forKey:savedKey) ?? ""
@@ -175,9 +217,11 @@ enum Command {
                 }
                 guard !repo.isEmpty else { throw Problem("Ingen tilgængelige repositories.") }
                 let base = "/repos/"+repo
-                let open = try await api.pullList(repo,merged:false)
+                var open = pulls
+                do { open = try await api.pullBatch(overviewRepos); self.error = "" }
+                catch { try Task.checkCancellation(); self.error = error.localizedDescription }
                 try Task.checkCancellation()
-                let closed = pulls.contains { old in !open.contains { $0.id == old.id } }
+
                 pulls = open
                 switch Pull.menu(open) {
                 case .failed: indicator(.systemRed)
@@ -185,15 +229,14 @@ enum Command {
                 case .ready: indicator(.systemGreen)
                 default: indicator(.labelColor)
                 }
-                updated = Date()
-                self.error = ""
-                if closed || reload || Date().timeIntervalSince(lastHistory) > 60 {
+                if self.error.isEmpty { updated = Date() }
+                if visible && tab == 1 {
                     let past = try await api.pullList(repo,merged:true)
                     try Task.checkCancellation()
                     merged = past
-                    lastHistory = Date()
+
                 }
-                if reload || Date().timeIntervalSince(lastRunners) >= 10 {
+                if visible && tab == 0 {
                     do {
                         let fleet:Fleet = try await api.get(base+"/actions/runners?per_page=100")
                         try Task.checkCancellation()
@@ -204,16 +247,16 @@ enum Command {
                         runners = []
                         runnerError = error.localizedDescription
                     }
-                    lastRunners = Date()
+
                 }
-                if reload || Date().timeIntervalSince(lastRuns) >= 10 || selectedRun != nil {
+                if visible && tab == 2 {
                     do {
                         let page:Runs = try await api.get(base+"/actions/runs?per_page=10")
                         try Task.checkCancellation()
                         let old = runs.first { $0.id == selectedRun }
                         runs = Array(page.workflow_runs.prefix(10))
                         runIssue = ""
-                        lastRuns = Date()
+
                         if let id = selectedRun {
                             if let new = runs.first(where:{ $0.id == id }) {
                                 if !detailBusy && (reload || new.active || old?.updated_at != new.updated_at || old?.active == true) { loadRun(id) }
@@ -235,6 +278,7 @@ enum Command {
     func loadRun(_ id:Int) {
         guard let api, !detailBusy else { return }
         detailBusy = true
+        let needFiles = jobs.isEmpty || runs.first(where: { $0.id == id })?.active != true
         let path = "/repos/\(repo)/actions/runs/\(id)"
         detailTask = Task {
             defer { if !Task.isCancelled { detailBusy = false } }
@@ -242,6 +286,7 @@ enum Command {
                 let list = try await api.jobList(path)
                 try Task.checkCancellation()
                 jobs = list
+                if !needFiles { return }
                 let files:Artifacts = try await api.get(path+"/artifacts?per_page=100")
                 try Task.checkCancellation()
                 artifacts = files.artifacts.filter { !$0.expired }
@@ -251,7 +296,7 @@ enum Command {
     }
     func perform() {
         guard !readOnly, let action = command, let api, !sending else { return }
-        let target = repo
+        let target = action.target(repo)
         command = nil
         sending = true
         note = ""
@@ -259,8 +304,8 @@ enum Command {
             do {
                 try await action.send(api,target)
                 note = "GitHub har accepteret handlingen."
-                lastHistory = .distantPast
-                lastRuns = .distantPast
+
+
             } catch { note = error.localizedDescription }
             sending = false
             work?.cancel()

@@ -1,5 +1,13 @@
 import Foundation
 
+if CommandLine.arguments.count == 4 {
+    let a = CommandLine.arguments
+    let backup = try Release.replace(Data(contentsOf:URL(fileURLWithPath:a[1])),version:a[2],target:URL(fileURLWithPath:a[3]))
+    precondition(FileManager.default.fileExists(atPath:backup.path))
+    print("ZIP replacement and backup OK")
+    exit(0)
+}
+
 func selfTest() throws {
     let empty: Fleet = try GitHub.decode(Data(#"{"runners":[]}"#.utf8))
     precondition(empty.runners.isEmpty)
@@ -64,12 +72,6 @@ func activityTests() throws {
     print("PR signals and update checks passed")
 }
 try activityTests()
-if CommandLine.arguments.count == 4 {
-    let a = CommandLine.arguments
-    let backup = try Release.replace(Data(contentsOf:URL(fileURLWithPath:a[1])),version:a[2],target:URL(fileURLWithPath:a[3]))
-    precondition(FileManager.default.fileExists(atPath:backup.path))
-    print("ZIP replacement and backup OK")
-}
 if let token = ProcessInfo.processInfo.environment["GITPULSE_CI_READ_TOKEN"] {
     let client = GitHub(token:token)
     let project = "direhawks/gitpulse"
@@ -84,3 +86,9 @@ if let token = ProcessInfo.processInfo.environment["GITPULSE_CI_READ_TOKEN"] {
     let _:Release = try await client.get(Release.path+"/latest")
     print("GitHub read-only API checks passed")
 }
+let startTime = Date(timeIntervalSince1970:0)
+let endTime = startTime.addingTimeInterval(65)
+let later = startTime.addingTimeInterval(3672)
+precondition(Check.elapsed(start:startTime,end:nil,active:true,now:later) == "1:01:12")
+precondition(Check.elapsed(start:startTime,end:endTime,active:false,now:later) == "01:05")
+precondition(Check.elapsed(start:startTime,end:nil,active:false,now:later) == "–")

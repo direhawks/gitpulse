@@ -1,0 +1,41 @@
+import SwiftUI
+import AppKit
+
+@MainActor func snapshot() throws {
+    NSApp.applicationIconImage = NSImage(contentsOfFile:CommandLine.arguments[1])
+    NSApp.appearance = NSAppearance(named:.darkAqua)
+    let m = Model()
+    m.account = "example"
+    m.repo = "direhawks/meridian"
+    m.repos = [m.repo,"direhawks/gitpulse"]
+    m.overview = m.repos
+    m.runners = (1...3).map { Runner(id:$0,name:"Linux \($0)",status:"online",busy:$0 == 1) }
+    let time = ISO8601DateFormatter()
+    func sample(_ name:String,_ title:String,_ active:Bool) throws -> Pull {
+        let start = time.string(from:Date().addingTimeInterval(-84))
+        let json = """
+        {"number":482,"title":"\(title)","url":"https://github.com/\(name)/pull/482","headRefOid":"abc","headRefName":"feature","baseRefName":"main","isDraft":false,"updatedAt":"2026-01-01T10:00:00Z","mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","commits":{"nodes":[{"commit":{"statusCheckRollup":{"state":"\(active ? "PENDING" : "SUCCESS")","contexts":{"totalCount":2,"nodes":[{"name":"Unit tests","status":"COMPLETED","conclusion":"SUCCESS","startedAt":"2026-01-01T10:00:00Z","completedAt":"2026-01-01T10:00:38Z"},{"name":"Regression tests","status":"IN_PROGRESS","startedAt":"\(start)"}]}}}}]}}
+        """
+        return try GitHub.decode(Data(json.utf8))
+    }
+    let first = try sample(m.repo,"Opdatering af markedsdata",true)
+    let second = try sample(m.repos[1],"Nye indstillinger",false)
+    m.pulls = [first,second]
+    precondition(first.id != second.id && Command.merge(second).target(m.repo) == second.source)
+    precondition(Command.failed(1,second.source).target(m.repo) == second.source)
+    precondition(m.overviewRepos == m.repos)
+    m.overview = []
+    precondition(m.overviewRepos == [m.repo])
+    m.overview = m.repos
+    let view = NSHostingView(rootView:Panel(m:m,expandedID:first.id))
+    let size = view.fittingSize
+    let win = NSWindow(contentRect:NSRect(origin:.zero,size:size),styleMask:.borderless,backing:.buffered,defer:false)
+    win.contentView = view
+    win.orderFrontRegardless()
+    view.layoutSubtreeIfNeeded()
+    win.display()
+    let rep = view.bitmapImageRepForCachingDisplay(in:view.bounds)!
+    view.cacheDisplay(in:view.bounds,to:rep)
+    try rep.representation(using:.png,properties:[:])!.write(to:URL(fileURLWithPath:"out/preview.png"))
+    print("Repository routing and preview OK")
+}

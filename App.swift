@@ -4,6 +4,10 @@ import AppKit
 @main
 struct GitPulse {
     @MainActor static func main() {
+        #if SNAPSHOT
+        _ = NSApplication.shared
+        try! snapshot()
+        #else
         if CommandLine.arguments.contains("--smoke-test") {
             precondition(Bundle.main.bundleIdentifier == "dk.direhawks.GitPulse")
             precondition(Bundle.main.url(forResource:"AppIcon",withExtension:"icns") != nil)
@@ -32,13 +36,24 @@ struct GitPulse {
         let delegate = AppDelegate()
         app.delegate = delegate
         withExtendedLifetime(delegate) { app.run() }
+        #endif
     }
 }
 
-@MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
+@MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: 32)
     private let pop = NSPopover()
     private let model = Model()
+    private var outsideMonitor:Any?
+    private func dismiss() {
+        guard pop.isShown, !model.loggingIn, pop.contentViewController?.view.window?.attachedSheet == nil else { return }
+        pop.close()
+    }
+    func applicationDidResignActive(_ notification:Notification) { dismiss() }
+    func applicationWillTerminate(_ notification:Notification) {
+        if let outsideMonitor { NSEvent.removeMonitor(outsideMonitor) }
+    }
+    func popoverDidClose(_ notification:Notification) { model.visible = false }
     func applicationDidFinishLaunching(_ notification: Notification) {
         let menu = NSMenu()
         let edit = NSMenu(title:"Rediger")
@@ -49,8 +64,12 @@ struct GitPulse {
         edit.addItem(withTitle:"Sæt ind",action:#selector(NSText.paste(_:)),keyEquivalent:"v")
         edit.addItem(withTitle:"Vælg alt",action:#selector(NSText.selectAll(_:)),keyEquivalent:"a")
         NSApp.mainMenu = menu
+        outsideMonitor = NSEvent.addGlobalMonitorForEvents(matching:[.leftMouseDown,.rightMouseDown,.otherMouseDown]) { [weak self] _ in
+            self?.dismiss()
+        }
         item.button?.target = self
         item.button?.action = #selector(toggle)
+        pop.delegate = self
         pop.behavior = .transient
         model.pin = { [weak self] waiting in
             self?.pop.behavior = waiting ? .applicationDefined : .transient
@@ -66,6 +85,7 @@ struct GitPulse {
         NSApp.activate(ignoringOtherApps:true)
         pop.show(relativeTo:button.bounds,of:button,preferredEdge:.minY)
         pop.contentViewController?.view.window?.makeKey()
+        model.visible = true
         model.refresh()
     }
     func update(_ color:NSColor) {

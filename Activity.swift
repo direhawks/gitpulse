@@ -14,6 +14,8 @@ struct Artifact:Decodable,Identifiable {
 struct Artifacts:Decodable { let artifacts:[Artifact] }
 struct Check:Decodable {
     let name,context,status,state,conclusion,detailsUrl,targetUrl:String?
+    let startedAt,completedAt:Date?
+    var running:Bool { status == "IN_PROGRESS" && completedAt == nil }
     var title:String { name ?? context ?? "Check" }
     var result:String { conclusion ?? status ?? state ?? "PENDING" }
     var link:String? { detailsUrl ?? targetUrl }
@@ -47,7 +49,8 @@ struct Pull:Decodable,Identifiable {
     let updatedAt:Date
     let mergeable,mergeStateStatus:String?
     let commits:Commits?
-    var id:Int { number }
+    var source:String { URL(string:url)?.pathComponents.dropFirst().prefix(2).joined(separator:"/") ?? "" }
+    var id:String { source+"#"+String(number) }
     var rollup:Commits.Item.Commit.Rollup? { commits?.nodes.first?.commit.statusCheckRollup }
     var checks:[Check] { rollup?.contexts.nodes ?? [] }
     var conflict:Bool { mergeable == "CONFLICTING" || mergeStateStatus == "DIRTY" }
@@ -87,19 +90,27 @@ struct PullResponse:Decodable {
         let repository:Project?
     }
     struct Issue:Decodable { let message:String }
-    let data:Payload?
+    let data:[String:Payload.Project?]?
     let errors:[Issue]?
 }
 extension GitHub {
     func pullList(_ repo:String, merged:Bool) async throws -> [Pull] {
-        let parts = repo.split(separator:"/")
-        guard parts.count == 2, repo.range(of:"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$",options:.regularExpression) != nil else { throw Problem("Ugyldigt repository.") }
+        try await pullBatch([repo],merged:merged)
+    }
+    func pullBatch(_ repos:[String], merged:Bool = false) async throws -> [Pull] {
         var result:[Pull] = []
-        var cursor = ""
-        repeat {
-            let query = """
-            query {
-              repository(owner:"\(parts[0])",name:"\(parts[1])") {
+        var pending = repos.map { ($0,"") }
+        while !pending.isEmpty {
+            let group = Array(pending.prefix(8))
+            pending.removeFirst(group.count)
+            var fields = [String]()
+            for (i,pair) in group.enumerated() {
+                let (repo,cursor) = pair
+                let alias = "r"+String(i)
+                let parts = repo.split(separator:"/")
+                guard parts.count == 2, repo.range(of:"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$",options:.regularExpression) != nil else { throw Problem("Ugyldigt repository.") }
+                fields.append("""
+              \(alias): repository(owner:"\(parts[0])",name:"\(parts[1])") {
                 pullRequests(first:20,states:[\(merged ? "MERGED" : "OPEN")],orderBy:{field:UPDATED_AT,direction:DESC} \(cursor)) {
                   pageInfo { endCursor hasNextPage }
                   nodes {
@@ -107,7 +118,7 @@ extension GitHub {
                     commits(last:1) { nodes { commit { statusCheckRollup {
                       state contexts(first:50) {
                         totalCount nodes {
-                          ... on CheckRun { name status conclusion detailsUrl }
+                          ... on CheckRun { name status conclusion startedAt completedAt detailsUrl }
                           ... on StatusContext { context state targetUrl }
                         }
                       }
@@ -115,24 +126,32 @@ extension GitHub {
                   }
                 }
               }
+            """)
             }
-            """
-            let data = try await Self.request("https://api.github.com/graphql",token:token,method:"POST",body:["query":query])
-            let reply:PullResponse = try Self.decode(data)
-            guard let page = reply.data?.repository?.pullRequests else {
-                throw Problem(reply.errors?.first?.message ?? "Kunne ikke hente pull requests.")
+            let query = "query {"+fields.joined(separator:" ")+"}"
+            let bytes = try await Self.request("https://api.github.com/graphql",token:token,method:"POST",body:["query":query])
+            let reply:PullResponse = try Self.decode(bytes)
+            for (i,pair) in group.enumerated() {
+                guard let project = reply.data?["r"+String(i)] ?? nil,
+                      project.pullRequests.nodes.allSatisfy({ $0.source.lowercased() == pair.0.lowercased() }) else {
+                    throw Problem("Kunne ikke hente PR’er fra "+pair.0+". "+(reply.errors?.first?.message ?? ""))
+                }
+                let page = project.pullRequests
+                result += page.nodes
+                if merged {
+                    result.sort { ($0.mergedAt ?? .distantPast) > ($1.mergedAt ?? .distantPast) }
+                    if result.count >= 10, let boundary = page.nodes.last?.updatedAt,
+                       let tenth = result[9].mergedAt, boundary <= tenth { continue }
+                }
+                if page.pageInfo.hasNextPage, let next = page.pageInfo.endCursor {
+                    let literal = String(decoding:try JSONEncoder().encode(next),as:UTF8.self)
+                    pending.append((pair.0,",after:"+literal))
+                }
             }
-            result += page.nodes
-            if merged {
-                result.sort { ($0.mergedAt ?? .distantPast) > ($1.mergedAt ?? .distantPast) }
-                if result.count >= 10, let boundary = page.nodes.last?.updatedAt,
-                   let tenth = result[9].mergedAt, boundary <= tenth { break }
-            }
-            guard page.pageInfo.hasNextPage, let next = page.pageInfo.endCursor else { break }
-            let literal = String(decoding:try JSONEncoder().encode(next),as:UTF8.self)
-            cursor = ",after:"+literal
-        } while true
-        return merged ? Array(result.prefix(10)) : result
+        }
+        var seen = Set<String>()
+        result = result.filter { seen.insert($0.id).inserted }
+        return merged ? Array(result.prefix(10)) : result.sorted { $0.updatedAt > $1.updatedAt }
     }
     func jobList(_ path:String) async throws -> [Job] {
         var list:[Job] = []
@@ -143,5 +162,13 @@ extension GitHub {
             if batch.jobs.count < 100 { return list }
             page += 1
         }
+    }
+}
+
+extension Check {
+    static func elapsed(start:Date?,end:Date?,active:Bool,now:Date) -> String {
+        guard let start, let stop = end ?? (active ? now : nil) else { return "–" }
+        let t = max(0,Int(stop.timeIntervalSince(start)))
+        return t < 3600 ? String(format:"%02d:%02d",t/60,t%60) : String(format:"%d:%02d:%02d",t/3600,t/60%60,t%60)
     }
 }
