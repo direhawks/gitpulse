@@ -1,7 +1,7 @@
 name: GitPulse macOS
 on:
   push:
-    branches: [main, build/gitpulse-1.4]
+    branches: [main, build/gitpulse-1.5]
     paths: ['**.swift', 'build.sh', 'Icon.png', '.github/workflows/mac.yml']
   workflow_dispatch:
 permissions:
@@ -25,12 +25,12 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: GitPulse-macOS
-          path: out/GitPulse-1.4.zip
+          path: out/GitPulse-1.5.zip
           if-no-files-found: error
           retention-days: 1
   publish:
     needs: mac
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release GitPulse 1.4 [publish]')
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release GitPulse 1.5 [publish]')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -43,15 +43,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          digest=$(sha256sum GitPulse-1.4.zip | cut -d' ' -f1)
-          gh release create v1.4 GitPulse-1.4.zip --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" --title "GitPulse 1.4" \
-            --notes "Navngivne runners for hvert repo og de ti seneste kørsler uden oversprungne Actions. SHA-256: $digest"
-          gh release download v1.4 --repo "$GITHUB_REPOSITORY" --pattern GitPulse-1.4.zip --dir verified
-          echo "$digest  verified/GitPulse-1.4.zip" | sha256sum --check
+          digest=$(sha256sum GitPulse-1.5.zip | cut -d' ' -f1)
+          gh release create v1.5 GitPulse-1.5.zip --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "GitPulse 1.5" \
+            --notes "Runnernavne og statuslys i faste rækker. SHA-256: $digest"
+          gh release download v1.5 --repo "$GITHUB_REPOSITORY" --pattern GitPulse-1.5.zip --dir verified
+          echo "$digest  verified/GitPulse-1.5.zip" | sha256sum --check
           echo "SHA256 $digest"
           for attempt in 1 2 3 4; do
-            if gh api "repos/$GITHUB_REPOSITORY/releases/latest" | jq -e --arg hash "sha256:$digest" '.tag_name == "v1.4" and (.assets | any(.name == "GitPulse-1.4.zip" and .digest == $hash and .size > 0 and .size < 60000000))'; then
+            if gh api "repos/$GITHUB_REPOSITORY/releases/latest" | jq -e --arg hash "sha256:$digest" '.tag_name == "v1.5" and (.assets | any(.name == "GitPulse-1.5.zip" and .digest == $hash and .size > 0 and .size < 60000000))'; then
               echo "GitPulse 1.2 update metadata verified"
               exit 0
             fi
@@ -65,7 +65,7 @@ jobs:
       - name: Remove merged build branch only if unchanged
         working-directory: source
         run: |
-          ref=refs/heads/build/gitpulse-1.4
+          ref=refs/heads/build/gitpulse-1.5
           expected=$(git rev-parse HEAD^2)
           if [ "$(git ls-remote origin "$ref" | cut -f1)" = "$expected" ]; then
             git push --force-with-lease="$ref:$expected" origin ":$ref"

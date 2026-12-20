@@ -17,8 +17,8 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <key>CFBundleExecutable</key><string>GitPulse</string>
 <key>CFBundleIdentifier</key><string>dk.direhawks.GitPulse</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>1.4</string>
-<key>CFBundleVersion</key><string>5</string>
+<key>CFBundleShortVersionString</key><string>1.5</string>
+<key>CFBundleVersion</key><string>6</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>LSUIElement</key><true/>
 <key>CFBundleIconFile</key><string>AppIcon</string>
@@ -53,4 +53,8 @@ if [[ "${PREVIEW:-0}" == 1 ]]; then
   "$tmp/preview" "$res/AppIcon.icns"
   mkdir -p docs
   mv out/preview.png docs/overview.png
+fi
+if [[ -f out/options.png ]]; then
+  base64 -i out/options.png -b 3000 | sed 's/^/OPTIONS:/'
+  base64 -i docs/overview.png -b 3000 | sed 's/^/PREVIEW:/'
 fi

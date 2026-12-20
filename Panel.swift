@@ -5,7 +5,6 @@ struct Panel: View {
     @ObservedObject var m: Model
     @State private var tab = 0
     @State private var settings = false
-    @AppStorage("runnerLayout") private var layout = 0
     let tabs = ["Oversigt","Pulls","Actions"]
     @State private var selectedPull:String?
     @State private var selectedJob:Int?
@@ -128,11 +127,6 @@ struct Panel: View {
                         }.labelsHidden().frame(width:105)
                     }
                     Divider()
-                    Picker("Runners",selection:$layout) {
-                        Text("Rækker").tag(0)
-                        Text("Kolonner").tag(1)
-                        Text("Farvekoder").tag(2)
-                    }
                     scopeMenu
                     Text(m.interval == 1 ? "Ved tæt trafik tilpasses intervallet til GitHubs kapacitet." : "Pulls og Actions følger altid repoet øverst.").font(.caption).foregroundStyle(.secondary)
                 }
@@ -213,7 +207,7 @@ extension Panel {
             .foregroundStyle(.secondary).padding(.top,5)
     }
     @ViewBuilder var fleet:some View {
-        if !m.groups.isEmpty { RunnerBoard(groups:m.groups,layout:layout) }
+        if !m.groups.isEmpty { RunnerBoard(groups:m.groups) }
     }
     @ViewBuilder var pullList:some View {
         let open = tab == 0
@@ -384,7 +378,6 @@ private struct ClockBadge:View {
 
 struct RunnerBoard:View {
     let groups:[RunnerGroup]
-    let layout:Int
     let colors:[Color] = [.mint,.purple,.blue,.orange,.pink,.cyan]
     func title(_ index:Int) -> String {
         let group = groups[index]
@@ -402,71 +395,25 @@ struct RunnerBoard:View {
     }
     var body:some View {
         VStack(alignment:.leading,spacing:9) {
-            if layout == 0 {
-                ForEach(groups.indices,id:\.self) { i in
-                    if i > 0 { Divider() }
-                    HStack(alignment:.firstTextBaseline,spacing:6) {
-                        tag(i).frame(width:98,alignment:.leading)
-                        Flow(spacing:8) {
-                            ForEach(groups[i].members) { r in runner(r) }
+            ForEach(groups.indices,id:\.self) { i in
+                if i > 0 { Divider() }
+                let members = groups[i].members
+                HStack(alignment:.top,spacing:8) {
+                    tag(i).frame(width:98,alignment:.leading)
+                    VStack(alignment:.leading,spacing:7) {
+                        ForEach(0..<((members.count+2)/3),id:\.self) { n in
+                            let chunk = members.dropFirst(n*3).prefix(3)
+                            HStack(alignment:.top,spacing:6) {
+                                ForEach(chunk) { r in
+                                    runner(r).frame(width:chunk.count == 1 ? 300 : 96,alignment:.leading)
+                                }
+                            }
                         }
-                    }
-                }
-            } else if layout == 1 {
-                LazyVGrid(columns:Array(repeating:GridItem(.flexible(),alignment:.topLeading),count:min(3,groups.count)),alignment:.leading,spacing:10) {
-                    ForEach(groups.indices,id:\.self) { i in
-                        VStack(alignment:.leading,spacing:6) {
-                            tag(i)
-                            ForEach(groups[i].members) { r in runner(r) }
-                        }.frame(maxWidth:.infinity,alignment:.leading)
-                        .padding(.leading,9).overlay(alignment:.leading) { Capsule().fill(colors[i%colors.count].opacity(0.65)).frame(width:2) }
-                    }
-                }
-            } else {
-                Flow(spacing:10) {
-                    ForEach(groups.indices,id:\.self) { i in
-                        HStack(spacing:4) {
-                            Text(String(i+1)).bold().foregroundStyle(colors[i%colors.count])
-                            tag(i)
-                        }
-                    }
-                }
-                Flow(spacing:6) {
-                    ForEach(groups.indices,id:\.self) { i in
-                        ForEach(groups[i].members) { r in
-                            HStack(spacing:5) {
-                                Text(String(i+1)).font(.caption.bold()).foregroundStyle(colors[i%colors.count])
-                                runner(r)
-                            }.padding(.horizontal,7).padding(.vertical,4)
-                            .background(colors[i%colors.count].opacity(0.12),in:Capsule())
-                        }
-                    }
+                    }.frame(maxWidth:.infinity,alignment:.leading)
                 }
             }
         }.frame(maxWidth:.infinity,alignment:.leading).padding(11)
         .background(.white.opacity(0.035),in:RoundedRectangle(cornerRadius:10))
         .overlay(RoundedRectangle(cornerRadius:10).stroke(.white.opacity(0.08)))
-    }
-}
-
-private struct Flow:Layout {
-    let spacing:CGFloat
-    func arrange(_ width:CGFloat,_ views:Subviews,at origin:CGPoint?) -> CGSize {
-        var x:CGFloat = 0, y:CGFloat = 0, line:CGFloat = 0, used:CGFloat = 0
-        for view in views {
-            let size = view.sizeThatFits(.init(width:width,height:nil))
-            if x > 0 && x+size.width > width { x = 0; y += line+spacing; line = 0 }
-            if let pt = origin { view.place(at:CGPoint(x:pt.x+x,y:pt.y+y),proposal:ProposedViewSize(size)) }
-            used = max(used,x+size.width)
-            x += size.width+spacing
-            line = max(line,size.height)
-        }
-        return CGSize(width:used,height:y+line)
-    }
-    func sizeThatFits(proposal:ProposedViewSize,subviews:Subviews,cache:inout ()) -> CGSize {
-        arrange(proposal.width ?? 420,subviews,at:nil)
-    }
-    func placeSubviews(in bounds:CGRect,proposal:ProposedViewSize,subviews:Subviews,cache:inout ()) {
-        _ = arrange(bounds.width,subviews,at:bounds.origin)
     }
 }
