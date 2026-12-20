@@ -488,7 +488,7 @@ private struct RunnerLight:View {
     var body:some View {
         let moving = runner.online && runner.busy && !reduce
         TimelineView(.animation(minimumInterval:1.0/20,paused:!moving)) { context in
-            RoundedRectangle(cornerRadius:3)
+            Circle()
                 .fill(!runner.online ? Color.red : (runner.busy ? Color.yellow : Color.mint))
                 .opacity(moving ? 0.71 + 0.29*cos(context.date.timeIntervalSinceReferenceDate * .pi / 1.4) : 1)
         }
@@ -517,8 +517,10 @@ struct RunnerBoard:View {
         return groups.filter { $0.name.lowercased() == group.name.lowercased() }.count > 1 ? group.repo : group.name
     }
     func tag(_ index:Int) -> some View {
-        Text(title(index)).font(.system(size:12,weight:.semibold)).foregroundStyle(.primary)
-            .fixedSize(horizontal:false,vertical:true).help(groups[index].repo)
+        HStack(spacing:8) {
+            Image(systemName:"book.closed")
+            Text(title(index)).lineLimit(1).truncationMode(.middle)
+        }.font(.system(size:12)).foregroundStyle(.primary.opacity(0.82)).help(groups[index].repo)
     }
     func runner(_ r:Runner) -> some View {
         let status = !r.online ? "Offline" : (r.busy ? "Aktiv" : "Ledig")
@@ -532,23 +534,17 @@ struct RunnerBoard:View {
     }
     @State private var expanded = false
     func lights(_ members:[Runner]) -> some View {
-        LazyVGrid(columns:[GridItem(.adaptive(minimum:11,maximum:11),spacing:5)],alignment:.leading,spacing:6) {
-            ForEach(members) { r in
-                let description = r.name+" · "+(!r.online ? "Offline" : (r.busy ? "Aktiv" : "Ledig"))
-                RunnerLight(runner:r).frame(width:10,height:10)
-                    .help(description).accessibilityLabel(description)
+        VStack(alignment:.trailing,spacing:6) {
+            ForEach(Array(stride(from:0,to:members.count,by:10)),id:\.self) { start in
+                HStack(spacing:8) {
+                    ForEach(members[start..<min(start+10,members.count)]) { r in
+                        let description = r.name+" · "+(!r.online ? "Offline" : (r.busy ? "Aktiv" : "Ledig"))
+                        RunnerLight(runner:r).frame(width:9,height:9)
+                            .help(description).accessibilityLabel(description)
+                    }
+                }
             }
-        }.frame(maxWidth:.infinity,alignment:.leading)
-    }
-    func summary(_ members:[Runner]) -> some View {
-        let online = members.filter(\.online).count
-        let active = members.filter { $0.online && $0.busy }.count
-        let down = members.count-online
-        return HStack(spacing:4) {
-            if online > 0 { Text("\(online) online").foregroundStyle(.secondary) }
-            if active > 0 { Text("· \(active) "+(active == 1 ? "aktiv" : "aktive")).foregroundStyle(.yellow) }
-            if down > 0 { Text((online > 0 ? "· " : "")+"\(down) offline").foregroundStyle(.red) }
-        }.font(.caption).fixedSize()
+        }
     }
     var body:some View {
         let all = groups.flatMap(\.members)
@@ -568,20 +564,20 @@ struct RunnerBoard:View {
                     if i > 0 { Divider() }
                     let members = groups[i].members
                     HStack(alignment:expanded ? .top : .center,spacing:8) {
-                        tag(i).frame(width:92,alignment:.leading)
+                        tag(i).frame(maxWidth:expanded ? 126 : .infinity,alignment:.leading)
                         if expanded {
                             VStack(alignment:.leading,spacing:7) {
                                 ForEach(members) { r in runner(r) }
                             }
                         } else {
                             lights(members)
-                            summary(members)
+                            Text("\(members.filter(\.online).count)/\(members.count)")
+                                .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                                .frame(width:65,alignment:.trailing)
                         }
                     }
                 }
-            }.frame(maxWidth:.infinity,alignment:.leading).padding(11)
-             .background(.white.opacity(0.045),in:RoundedRectangle(cornerRadius:11))
-             .overlay(RoundedRectangle(cornerRadius:11).stroke(.white.opacity(0.08)).allowsHitTesting(false))
+            }.frame(maxWidth:.infinity,alignment:.leading).padding(.vertical,4).padding(.horizontal,6)
              .contentShape(Rectangle()).onTapGesture { expanded.toggle() }
         }
     }
