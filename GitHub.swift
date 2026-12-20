@@ -98,7 +98,7 @@ struct GitHub {
               url.host == (token.isEmpty ? "github.com" : "api.github.com") else { throw Problem("Ugyldig adresse.") }
         var req = URLRequest(url:url,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:20)
         req.httpMethod = method
-        req.setValue("GitPulse/1.10",forHTTPHeaderField:"User-Agent")
+        req.setValue("GitPulse/1.10.1",forHTTPHeaderField:"User-Agent")
         req.setValue("application/json",forHTTPHeaderField:"Accept")
         if !token.isEmpty { req.setValue("Bearer "+token,forHTTPHeaderField:"Authorization") }
         if let body, token.isEmpty {

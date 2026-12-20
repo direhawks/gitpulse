@@ -561,7 +561,6 @@ struct RunnerBoard:View {
             }.buttonStyle(.plain)
             VStack(alignment:.leading,spacing:8) {
                 ForEach(groups.indices,id:\.self) { i in
-                    if i > 0 { Divider() }
                     let members = groups[i].members
                     HStack(alignment:expanded ? .top : .center,spacing:8) {
                         tag(i).frame(maxWidth:expanded ? 126 : .infinity,alignment:.leading)
@@ -576,6 +575,7 @@ struct RunnerBoard:View {
                                 .frame(width:65,alignment:.trailing)
                         }
                     }
+                    Divider()
                 }
             }.frame(maxWidth:.infinity,alignment:.leading).padding(.vertical,4).padding(.horizontal,6)
              .contentShape(Rectangle()).onTapGesture { expanded.toggle() }
