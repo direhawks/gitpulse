@@ -77,7 +77,11 @@ try activityTests()
 if let token = ProcessInfo.processInfo.environment["GITPULSE_CI_READ_TOKEN"] {
     let client = GitHub(token:token)
     let project = "direhawks/gitpulse"
-    _ = try await client.pullList(project,merged:false)
+    let open = try await client.pullList(project,merged:false)
+    if let number = ProcessInfo.processInfo.environment["GITPULSE_PR"], let id = Int(number) {
+        precondition(open.contains { $0.number == id }, "Release PR missing from overview")
+        print("PR #\(id) visible through the overview query")
+    }
     let history = try await client.pullList(project,merged:true)
     precondition(history.count <= 10)
     let workflows:Runs = try await client.get("/repos/"+project+"/actions/runs?per_page=10")
