@@ -2,7 +2,19 @@
 set -euo pipefail
 umask 077
 dir=$(mktemp -d)
-trap 'rm -rf "$dir"' EXIT
+kc="$dir/isolated.keychain-db"
+prior=$(security default-keychain -d user | sed 's/^ *"//;s/"$//')
+cleanup() {
+  security default-keychain -d user -s "$prior" || true
+  security delete-keychain "$kc" >/dev/null 2>&1 || true
+  rm -rf "$dir"
+}
+trap cleanup EXIT
+password=$(openssl rand -hex 24)
+security create-keychain -p "$password" "$kc"
+security unlock-keychain -p "$password" "$kc"
+security default-keychain -d user -s "$kc"
+unset password
 cp "$1" "$dir/test.zip"
 export GITPULSE_P12_PASSWORD=$(openssl rand -hex 18)
 cat > "$dir/cfg" <<'CFG'
