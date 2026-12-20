@@ -54,6 +54,7 @@ jobs:
           path: |
             docs/overview.png
             docs/settings.png
+            docs/actions.png
           retention-days: 1
           if-no-files-found: error
   signing:
