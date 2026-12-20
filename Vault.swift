@@ -2,11 +2,7 @@ import Foundation
 import Security
 
 enum Vault {
-    static let query: [String:Any] = [
-        kSecClass as String: kSecClassGenericPassword,
-        kSecAttrService as String: "dk.direhawks.GitPulse",
-        kSecAttrAccount as String: "github.com"
-    ]
+    static let legacyID = "dk.direhawks.GitPulse"
     @discardableResult
     static func call(_ operation:String, _ value:Data? = nil) throws -> Data? {
         guard let requirement = peerRequirement(vaultID) else { throw Problem("GitPulse mangler en gyldig signatur.") }
@@ -22,26 +18,16 @@ enum Vault {
         }
         guard let vault = proxy as? VaultProtocol else { throw Problem("Ingen forbindelse til Nøglering.") }
         vault.execute(operation,value:value) { result,bytes in status = result; data = bytes }
-        if status == errSecItemNotFound && (operation == "read" || operation == "remove") { return nil }
-        if operation == "probe", let data { print("Vault test phase",String(decoding:data,as:UTF8.self)) }
-        guard status == errSecSuccess else { throw Problem("Nøglering kunne ikke tilgås (\(status)).") }
-        return data
+        return try KeychainAccess.resolve(status,data:data,operation:operation) {
+            try KeychainAccess.direct(operation,value:value,service:vaultID)
+        }
     }
 
     static func read() throws -> Credentials? {
         if let data = try call("read") { return try Credentials.stored(data) }
-        // Only the original app reads the legacy item, once, before verified migration.
-        var q = query
-        q[kSecReturnData as String] = true
-        var item:CFTypeRef?
-        let status = SecItemCopyMatching(q as CFDictionary,&item)
-        if status == errSecItemNotFound { return nil }
-        guard status == errSecSuccess, let data = item as? Data else {
-            throw Problem("Kunne ikke åbne Nøglering (\(status)).")
-        }
-        let credentials = try Credentials.stored(data)
-        try save(credentials)
-        return credentials
+        // Never make restore conditional on writing a second Keychain item.
+        guard let old = try KeychainAccess.direct("read",value:nil,service:legacyID) else { return nil }
+        return try Credentials.stored(old)
     }
 
     static func save(_ token:Credentials) throws {
@@ -52,10 +38,7 @@ enum Vault {
     }
 
     private static func removeLegacy() throws {
-        let status = SecItemDelete(query as CFDictionary)
-        guard status == errSecSuccess || status == errSecItemNotFound else {
-            throw Problem("Det tidligere login kunne ikke fjernes fra Nøglering.")
-        }
+        _ = try KeychainAccess.direct("remove",value:nil,service:legacyID)
     }
 
     static func remove() throws {

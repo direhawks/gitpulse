@@ -89,7 +89,7 @@ enum Command {
     private var lastUpdate = Date.distantPast
 
 
-    var version:String { Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "1.8" }
+    var version:String { Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "1.8.1" }
 
     @Published var overview:[String] = []
     @Published var interval = [1,5,10,30,60,120].first { $0 == UserDefaults.standard.integer(forKey:"poll") } ?? 10 {
@@ -107,9 +107,13 @@ enum Command {
     var valid:Bool {
         client.trimmingCharacters(in:.whitespacesAndNewlines).range(of:"^[A-Za-z0-9._-]{10,32}$",options:.regularExpression) != nil
     }
+    @Published var retryVault = false
     func restore() {
+        guard api == nil, !loggingIn else { return }
+        retryVault = false
+        error = ""
         do { if let token = try Vault.read() { connect(token) } }
-        catch { self.error = error.localizedDescription }
+        catch { retryVault = true; self.error = error.localizedDescription }
     }
     func connect(_ token:Credentials) {
         credentials = token
@@ -176,6 +180,7 @@ enum Command {
         client = id
         UserDefaults.standard.set(id,forKey:"clientID")
         error = ""
+        retryVault = false
         loggingIn = true
         loginTask = Task {
             do {
@@ -186,7 +191,8 @@ enum Command {
                 openDevice()
                 let token = try await GitHub.wait(id,d)
                 try Task.checkCancellation()
-                try Vault.save(token)
+                do { try Vault.save(token) }
+                catch { note = "Login gælder kun denne session. " + error.localizedDescription }
                 connect(token)
             } catch {
                 if Task.isCancelled { return }
