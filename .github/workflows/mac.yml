@@ -6,8 +6,8 @@ permissions:
   contents: read
   actions: read
 jobs:
-  sign:
-    if: startsWith(github.event.head_commit.message, 'Release GitPulse 1.10 [publish]')
+  package:
+    if: startsWith(github.event.head_commit.message, 'Release GitPulse 1.10.1 [publish]')
     runs-on: macos-15
     timeout-minutes: 8
     outputs:
@@ -18,43 +18,28 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
       - name: Kontrollér PR og hent testet build
-        id: mode
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          run=$(bash .github/check-pr.sh "$(git rev-parse HEAD^2)" 1.10)
+          run=$(bash .github/check-pr.sh "$(git rev-parse HEAD^2)" 1.10.1)
           echo "PR run $run"
           gh run download "$run" -R "$GITHUB_REPOSITORY" -n candidate -D out
           test "$(cat out/tree.txt)" = "$(git rev-parse 'HEAD^{tree}')"
-          # Only bundle build 12 is the bridge from the old signer.
-          build=$(sed -n 's|.*<key>CFBundleVersion</key><string>\([0-9]*\)</string>.*|\1|p' build.sh)
-          test -n "$build"
-          if [[ "$build" == 12 ]]; then
-            echo "bridge=true" >> "$GITHUB_OUTPUT"
-            gh release download v1.9 -R "$GITHUB_REPOSITORY" -p 'GitPulse-1.9.zip' -D previous
-          fi
           cd out
-          test "$(shasum -a 256 GitPulse-1.10.zip)" = "$(cat SHA256SUMS)"
-      - name: Sign final certificate build
-        if: steps.mode.outputs.bridge == 'true'
-        env:
-          GITPULSE_P12: ${{ secrets.GITPULSE_P12 }}
-          GITPULSE_P12_PASSWORD: ${{ secrets.GITPULSE_P12_PASSWORD }}
-          GITPULSE_CERT_SHA256: ${{ vars.GITPULSE_CERT_SHA256 }}
-        run: bash sign.sh out/GitPulse-1.10.zip previous/GitPulse-*.zip
+          test "$(shasum -a 256 GitPulse-1.10.1.zip)" = "$(cat SHA256SUMS)"
       - id: archive
         run: |
-          echo "digest=$(shasum -a 256 out/GitPulse-1.10.zip | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "digest=$(shasum -a 256 out/GitPulse-1.10.1.zip | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
           name: GitPulse-macOS
-          path: out/GitPulse-1.10.zip
+          path: out/GitPulse-1.10.1.zip
           if-no-files-found: error
           retention-days: 1
   publish:
-    name: GitPulse v1.10 sha256:${{ needs.sign.outputs.digest }}
-    needs: sign
+    name: GitPulse v1.10.1 sha256:${{ needs.package.outputs.digest }}
+    needs: package
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -67,17 +52,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          digest=$(sha256sum GitPulse-1.10.zip | cut -d' ' -f1)
-          test "$digest" = "${{ needs.sign.outputs.digest }}"
-          gh release create v1.10 GitPulse-1.10.zip --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" --title "GitPulse 1.10" \
-            --notes "Fast vindue, ens kort i Pulls og Actions og kompakte runnerrækker. Sidste version med det oprindelige certifikat. Installér 1.10 inden senere opdateringer fra 1.9. SHA-256: $digest"
-          gh release download v1.10 --repo "$GITHUB_REPOSITORY" --pattern GitPulse-1.10.zip --dir verified
-          echo "$digest  verified/GitPulse-1.10.zip" | sha256sum --check
+          digest=$(sha256sum GitPulse-1.10.1.zip | cut -d' ' -f1)
+          test "$digest" = "${{ needs.package.outputs.digest }}"
+          gh release create v1.10.1 GitPulse-1.10.1.zip --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "GitPulse 1.10.1" \
+            --notes "Ny skillelinje og mere luft mellem runners og pull requests. Fra 1.9 skal du først installere 1.10. SHA-256: $digest"
+          gh release download v1.10.1 --repo "$GITHUB_REPOSITORY" --pattern GitPulse-1.10.1.zip --dir verified
+          echo "$digest  verified/GitPulse-1.10.1.zip" | sha256sum --check
           echo "SHA256 $digest"
           for attempt in 1 2 3 4; do
-            if gh api "repos/$GITHUB_REPOSITORY/releases/latest" | jq -e --arg hash "sha256:$digest" '.tag_name == "v1.10" and (.assets | any(.name == "GitPulse-1.10.zip" and .digest == $hash and .size > 0 and .size < 60000000))'; then
-              echo "GitPulse 1.10 update metadata verified"
+            if gh api "repos/$GITHUB_REPOSITORY/releases/latest" | jq -e --arg hash "sha256:$digest" '.tag_name == "v1.10.1" and (.assets | any(.name == "GitPulse-1.10.1.zip" and .digest == $hash and .size > 0 and .size < 60000000))'; then
+              echo "GitPulse 1.10.1 update metadata verified"
               exit 0
             fi
             sleep 5
@@ -91,11 +76,11 @@ jobs:
         working-directory: source
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 .github/retain-zips.py v1.10
+        run: python3 .github/retain-zips.py v1.10.1
       - name: Remove merged build branch only if unchanged
         working-directory: source
         run: |
-          ref=refs/heads/build/gitpulse-1.10
+          ref=refs/heads/build/gitpulse-1.10.1
           expected=$(git rev-parse HEAD^2)
           if [ "$(git ls-remote origin "$ref" | cut -f1)" = "$expected" ]; then
             git push --force-with-lease="$ref:$expected" origin ":$ref"
