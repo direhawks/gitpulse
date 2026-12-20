@@ -38,6 +38,28 @@ identity=$(shasum -a 1 "$tmp/cert.der" | cut -d' ' -f1)
 identity=$(printf "%s" "$identity" | tr a-f A-F)
 /usr/libexec/PlistBuddy -c "Add :GitPulseSigner string $hash" "$app/Contents/Info.plist"
 req="identifier \"dk.direhawks.GitPulse\" and certificate leaf = H\"$identity\""
+service=dk.direhawks.GitPulse.Vault
+relative="Contents/XPCServices/$service.xpc"
+vault="$app/$relative"
+vaultReq="identifier \"$service\" and certificate leaf = H\"$identity\""
+buddy=/usr/libexec/PlistBuddy
+"$buddy" -c "Add :GitPulseLeaf string $identity" "$app/Contents/Info.plist"
+old="$tmp/previous/GitPulse.app/$relative"
+if [[ -n "${2:-}" ]]; then
+  ditto -x -k "$2" "$tmp/previous"
+  codesign --verify --strict -R="$req" "$tmp/previous/GitPulse.app"
+fi
+if [[ -d "$old" ]] && [[ "$("$buddy" -c 'Print :VaultSource' "$old/Contents/Info.plist")" == "$("$buddy" -c 'Print :VaultSource' "$vault/Contents/Info.plist")" ]]; then
+  codesign --verify --strict -R="$vaultReq" "$old"
+  rm -rf "$vault"
+  ditto "$old" "$vault"
+  cmp "$old/Contents/MacOS/Vault" "$vault/Contents/MacOS/Vault"
+  echo "Reused unchanged signed Vault"
+else
+  "$buddy" -c "Add :GitPulseLeaf string $identity" "$vault/Contents/Info.plist"
+  codesign --force --keychain "$kc" --sign "$identity" --timestamp=none --options runtime -r="designated => $vaultReq" "$vault"
+fi
+codesign --verify --strict -R="$vaultReq" "$vault"
 echo "Sign package"
 codesign --force --keychain "$kc" --sign "$identity" --timestamp=none --options runtime -r="designated => $req" "$app"
 codesign --verify --strict -R="$req" "$app"

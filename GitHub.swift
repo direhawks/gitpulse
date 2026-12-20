@@ -1,5 +1,4 @@
 import Foundation
-import Security
 
 struct Problem: LocalizedError {
     let text: String
@@ -32,41 +31,6 @@ struct Credentials: Codable {
     }
     var renewalDue:Bool {
         refresh != nil && (expires?.timeIntervalSinceNow ?? .infinity) < 120
-    }
-}
-
-enum Vault {
-    static let query: [String:Any] = [
-        kSecClass as String: kSecClassGenericPassword,
-        kSecAttrService as String: "dk.direhawks.GitPulse",
-        kSecAttrAccount as String: "github.com"
-    ]
-    static func read() throws -> Credentials? {
-        var q = query
-        q[kSecReturnData as String] = true
-        var item: CFTypeRef?
-        let status = SecItemCopyMatching(q as CFDictionary, &item)
-        if status == errSecItemNotFound { return nil }
-        guard status == errSecSuccess, let data = item as? Data else {
-            throw Problem("Kunne ikke åbne Nøglering (\(status)).")
-        }
-        return try Credentials.stored(data)
-    }
-    static func save(_ token: Credentials) throws {
-        var q = query
-        let key = kSecValueData as String
-        let data = try JSONEncoder().encode(token)
-        q[key] = data
-        q[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-        var s = SecItemAdd(q as CFDictionary,nil)
-        if s == errSecDuplicateItem {
-            s = SecItemUpdate(query as CFDictionary, [key:data] as CFDictionary)
-        }
-        if s != errSecSuccess { throw Problem("Login kunne ikke gemmes i Nøglering (\(s)).") }
-    }
-    static func remove() throws {
-        let s = SecItemDelete(query as CFDictionary)
-        if s != errSecSuccess && s != errSecItemNotFound { throw Problem("Kunne ikke slette login (\(s)).") }
     }
 }
 
