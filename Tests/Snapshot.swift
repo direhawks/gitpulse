@@ -43,14 +43,8 @@ import AppKit
     view.cacheDisplay(in:view.bounds,to:rep)
     try rep.representation(using:.png,properties:[:])!.write(to:URL(fileURLWithPath:"out/"+filename+".png"))
     }
-    let board = VStack(alignment:.leading,spacing:12) {
-        ForEach(0..<3,id:\.self) { i in
-            Text(["A   ·   Rækker","B   ·   Kolonner","C   ·   Farvekoder"][i]).font(.headline)
-            RunnerBoard(groups:m.groups,layout:i)
-        }
-    }.padding(16).frame(width:474).background(Color(red:0.135,green:0.14,blue:0.16)).environment(\.colorScheme,.dark)
-    try render(board,"options")
     m.groups.remove(at:1)
     try render(Panel(m:m,expandedID:first.id),"preview")
     print("Repository routing and preview OK")
 }
+

@@ -67,6 +67,17 @@ struct Release:Decodable {
               app.resolvingSymlinksInPath().path == stage.resolvingSymlinksInPath().appendingPathComponent("GitPulse.app").path
         else { throw Problem("Forkert app eller versionsnummer.") }
         try run("/usr/bin/codesign",["--verify","--strict","--deep",app.path])
+        if Bundle.main.bundleIdentifier == "dk.direhawks.GitPulse" {
+            guard let expected = Bundle.main.object(forInfoDictionaryKey:"GitPulseSigner") as? String,
+                  plist?["GitPulseSigner"] as? String == expected else {
+                throw Problem("Opdateringen har en anden signeringsidentitet.")
+            }
+            let prefix = stage.appendingPathComponent("leaf").path
+            try run("/usr/bin/codesign",["-d","--extract-certificates="+prefix,app.path])
+            let certificate = try Data(contentsOf:URL(fileURLWithPath:prefix+"0"))
+            let actual = SHA256.hash(data:certificate).map { String(format:"%02x",$0) }.joined()
+            guard actual == expected else { throw Problem("Signeringscertifikatet passer ikke.") }
+        }
         let backup = ".GitPulse-"+UUID().uuidString+".app"
         _ = try fm.replaceItemAt(target,withItemAt:app,backupItemName:backup,options:[.usingNewMetadataOnly,.withoutDeletingBackupItem])
         return parent.appendingPathComponent(backup)
