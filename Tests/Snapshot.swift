@@ -10,7 +10,7 @@ import AppKit
     m.repos = [m.repo,"direhawks/gitpulse"]
     m.overview = m.repos
     m.groups = [
-        RunnerGroup(repo:m.repo,members:(1...3).map { Runner(id:$0,name:"Linux 0\($0)",status:"online",busy:$0 == 1) }),
+        RunnerGroup(repo:m.repo,members:(1...3).map { Runner(id:$0,name:$0 == 3 ? "meridian-macbook-m4-arm64" : "meridian-ci-\($0)",status:"online",busy:$0 == 1) }),
         RunnerGroup(repo:"direhawks/renderbox",members:[Runner(id:1,name:"renderbox-4090",status:"online",busy:false)]),
         RunnerGroup(repo:m.repos[1],members:[Runner(id:1,name:"MacBook",status:"offline",busy:false),Runner(id:2,name:"Mac mini",status:"online",busy:true)])
     ]
@@ -18,12 +18,13 @@ import AppKit
     func sample(_ name:String,_ title:String,_ active:Bool) throws -> Pull {
         let start = time.string(from:Date().addingTimeInterval(-84))
         let json = """
-        {"number":482,"title":"\(title)","url":"https://github.com/\(name)/pull/482","headRefOid":"abc","headRefName":"feature","baseRefName":"main","isDraft":false,"updatedAt":"2026-01-01T10:00:00Z","mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","commits":{"nodes":[{"commit":{"statusCheckRollup":{"state":"\(active ? "PENDING" : "SUCCESS")","contexts":{"totalCount":2,"nodes":[{"name":"Unit tests","status":"COMPLETED","conclusion":"SUCCESS","startedAt":"2026-01-01T10:00:00Z","completedAt":"2026-01-01T10:00:38Z"},{"name":"Regression tests","status":"IN_PROGRESS","startedAt":"\(start)"}]}}}}]}}
+        {"number":482,"title":"\(title)","url":"https://github.com/\(name)/pull/482","headRefOid":"abc","headRefName":"feature","baseRefName":"main","isDraft":false,"updatedAt":"2026-01-01T10:00:00Z","mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","commits":{"nodes":[{"commit":{"statusCheckRollup":{"state":"\(active ? "PENDING" : "SUCCESS")","contexts":{"totalCount":2,"nodes":[{"name":"Unit tests","status":"COMPLETED","conclusion":"SUCCESS","startedAt":"2026-01-01T10:00:00Z","completedAt":"2026-01-01T10:00:38Z"},{"name":"Regression tests","status":"\(active ? "IN_PROGRESS" : "COMPLETED")","startedAt":"\(start)","conclusion":\(active ? "null" : "\"SUCCESS\"")}]}}}}]}}
         """
         return try GitHub.decode(Data(json.utf8))
     }
     let first = try sample(m.repo,"Opdatering af markedsdata",true)
     let second = try sample(m.repos[1],"Nye indstillinger",false)
+    precondition(first.progress == "1/2" && second.progress == "2/2")
     m.pulls = [first,second]
     precondition(first.id != second.id && Command.merge(second).target(m.repo) == second.source)
     precondition(Command.failed(1,second.source).target(m.repo) == second.source)
@@ -44,7 +45,7 @@ import AppKit
     try rep.representation(using:.png,properties:[:])!.write(to:URL(fileURLWithPath:"out/"+filename+".png"))
     }
     m.groups.remove(at:1)
-    try render(Panel(m:m,expandedID:first.id),"preview")
+    try render(Panel(m:m),"preview")
     print("Repository routing and preview OK")
 }
 

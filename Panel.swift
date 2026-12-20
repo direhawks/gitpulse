@@ -18,8 +18,8 @@ struct Panel: View {
     var body: some View {
         VStack(spacing:12) {
             HStack {
-                Image(nsImage:NSApp.applicationIconImage).resizable().frame(width:31,height:31)
-                Text("GitPulse").font(.title2.bold())
+                Image(nsImage:NSApp.applicationIconImage).resizable().frame(width:40,height:40)
+                Text("GitPulse").font(.custom("Poppins-Bold",fixedSize:20))
                 Spacer()
                 if !m.repos.isEmpty {
                     Menu {
@@ -229,7 +229,17 @@ extension Panel {
                     Image(systemName:p.mergedAt == nil ? "arrow.triangle.branch" : "arrow.triangle.merge").foregroundStyle(tint)
                     VStack(alignment:.leading,spacing:2) {
                         Text(p.title).fontWeight(.semibold).lineLimit(2)
-                        Text((tab == 0 ? p.source+" " : "")+"#\(p.number) · "+(p.mergedAt?.formatted() ?? p.summary)).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                        HStack(spacing:5) {
+                            Text((tab == 0 ? p.source+" " : "")+"#\(p.number)")
+                                .truncationMode(.middle).help(p.id)
+                            if let progress = p.progress {
+                                HStack(spacing:4) {
+                                    Circle().fill(tint).frame(width:8,height:8)
+                                    Text(progress).monospacedDigit().fontWeight(.semibold).foregroundStyle(tint)
+                                }.fixedSize().help("Afsluttede checks / i alt")
+                            }
+                            Text("· "+(p.mergedAt?.formatted() ?? p.summary)).layoutPriority(-1)
+                        }.font(.callout).foregroundStyle(.secondary).lineLimit(1)
                     }
                     Spacer()
                 }.contentShape(Rectangle())
@@ -388,10 +398,14 @@ struct RunnerBoard:View {
             .fixedSize(horizontal:false,vertical:true).help(groups[index].repo)
     }
     func runner(_ r:Runner) -> some View {
-        HStack(spacing:5) {
-            RunnerLight(runner:r).frame(width:8,height:8)
-            Text(r.name).font(.system(size:11,weight:.medium)).fixedSize(horizontal:false,vertical:true)
-        }.help(r.name+" · "+(!r.online ? "Offline" : r.busy ? "Aktiv" : "Ledig"))
+        let status = !r.online ? "Offline" : (r.busy ? "Aktiv" : "Ledig")
+        return HStack(spacing:6) {
+            RunnerLight(runner:r).frame(width:9,height:9)
+            Text(r.name).font(.system(size:12,weight:.medium))
+                .lineLimit(1).truncationMode(.middle).frame(maxWidth:.infinity,alignment:.leading)
+            Text(status).font(.caption).fixedSize()
+                .foregroundStyle(!r.online ? Color.red : (r.busy ? Color.yellow : Color.secondary))
+        }.help(r.name+" · "+status)
     }
     var body:some View {
         VStack(alignment:.leading,spacing:9) {
@@ -401,14 +415,7 @@ struct RunnerBoard:View {
                 HStack(alignment:.top,spacing:8) {
                     tag(i).frame(width:98,alignment:.leading)
                     VStack(alignment:.leading,spacing:7) {
-                        ForEach(0..<((members.count+2)/3),id:\.self) { n in
-                            let chunk = members.dropFirst(n*3).prefix(3)
-                            HStack(alignment:.top,spacing:6) {
-                                ForEach(chunk) { r in
-                                    runner(r).frame(width:chunk.count == 1 ? 300 : 96,alignment:.leading)
-                                }
-                            }
-                        }
+                        ForEach(members) { r in runner(r) }
                     }.frame(maxWidth:.infinity,alignment:.leading)
                 }
             }

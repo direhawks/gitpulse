@@ -19,6 +19,10 @@ struct Check:Decodable {
     var title:String { name ?? context ?? "Check" }
     var result:String { conclusion ?? status ?? state ?? "PENDING" }
     var link:String? { detailsUrl ?? targetUrl }
+    var finished:Bool {
+        status == "COMPLETED" || completedAt != nil || conclusion != nil ||
+            ["SUCCESS","ERROR","FAILURE"].contains(state ?? "")
+    }
     var passed:Bool { ["SUCCESS","NEUTRAL","SKIPPED"].contains(result) }
     var runID:Int? {
         guard let link, let u = URL(string:link), u.host == "github.com",
@@ -53,6 +57,12 @@ struct Pull:Decodable,Identifiable {
     var id:String { source+"#"+String(number) }
     var rollup:Commits.Item.Commit.Rollup? { commits?.nodes.first?.commit.statusCheckRollup }
     var checks:[Check] { rollup?.contexts.nodes ?? [] }
+    var progress:String? {
+        guard let total = rollup?.contexts.totalCount, total > 0, mergedAt == nil else { return nil }
+        // Never present a partial page as the complete result.
+        if total != checks.count { return "\(total) checks" }
+        return "\(checks.filter(\.finished).count)/\(total)"
+    }
     var conflict:Bool { mergeable == "CONFLICTING" || mergeStateStatus == "DIRTY" }
     var signal:Signal {
         if mergedAt != nil { return .merged }
