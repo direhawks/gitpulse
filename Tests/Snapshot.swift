@@ -9,7 +9,11 @@ import AppKit
     m.repo = "direhawks/meridian"
     m.repos = [m.repo,"direhawks/gitpulse"]
     m.overview = m.repos
-    m.runners = (1...3).map { Runner(id:$0,name:"Linux \($0)",status:"online",busy:$0 == 1) }
+    m.groups = [
+        RunnerGroup(repo:m.repo,members:(1...3).map { Runner(id:$0,name:"Linux 0\($0)",status:"online",busy:$0 == 1) }),
+        RunnerGroup(repo:"direhawks/renderbox",members:[Runner(id:1,name:"renderbox-4090",status:"online",busy:false)]),
+        RunnerGroup(repo:m.repos[1],members:[Runner(id:1,name:"MacBook",status:"offline",busy:false),Runner(id:2,name:"Mac mini",status:"online",busy:true)])
+    ]
     let time = ISO8601DateFormatter()
     func sample(_ name:String,_ title:String,_ active:Bool) throws -> Pull {
         let start = time.string(from:Date().addingTimeInterval(-84))
@@ -27,7 +31,8 @@ import AppKit
     m.overview = []
     precondition(m.overviewRepos == [m.repo])
     m.overview = m.repos
-    let view = NSHostingView(rootView:Panel(m:m,expandedID:first.id))
+    func render<V:View>(_ root:V,_ filename:String) throws {
+    let view = NSHostingView(rootView:root)
     let size = view.fittingSize
     let win = NSWindow(contentRect:NSRect(origin:.zero,size:size),styleMask:.borderless,backing:.buffered,defer:false)
     win.contentView = view
@@ -36,6 +41,16 @@ import AppKit
     win.display()
     let rep = view.bitmapImageRepForCachingDisplay(in:view.bounds)!
     view.cacheDisplay(in:view.bounds,to:rep)
-    try rep.representation(using:.png,properties:[:])!.write(to:URL(fileURLWithPath:"out/preview.png"))
+    try rep.representation(using:.png,properties:[:])!.write(to:URL(fileURLWithPath:"out/"+filename+".png"))
+    }
+    let board = VStack(alignment:.leading,spacing:12) {
+        ForEach(0..<3,id:\.self) { i in
+            Text(["A   ·   Rækker","B   ·   Kolonner","C   ·   Farvekoder"][i]).font(.headline)
+            RunnerBoard(groups:m.groups,layout:i)
+        }
+    }.padding(16).frame(width:474).background(Color(red:0.135,green:0.14,blue:0.16)).environment(\.colorScheme,.dark)
+    try render(board,"options")
+    m.groups.remove(at:1)
+    try render(Panel(m:m,expandedID:first.id),"preview")
     print("Repository routing and preview OK")
 }

@@ -45,7 +45,7 @@ enum Command {
     @Published var note = ""
     @Published var repo = ""
     @Published var repos:[String] = []
-    @Published var runners:[Runner] = []
+    @Published var groups:[RunnerGroup] = []
     @Published var runnerError = ""
     @Published var pulls:[Pull] = []
     @Published var merged:[Pull] = []
@@ -85,7 +85,7 @@ enum Command {
     private var lastUpdate = Date.distantPast
 
 
-    var version:String { Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "1.3" }
+    var version:String { Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "1.4" }
 
     @Published var overview:[String] = []
     @Published var interval = [1,5,10,30,60,120].first { $0 == UserDefaults.standard.integer(forKey:"poll") } ?? 10 {
@@ -95,7 +95,7 @@ enum Command {
     func choose(_ names:[String]) {
         overview = names
         UserDefaults.standard.set(names,forKey:"overview."+account)
-        work?.cancel(); busy = false; pulls = []; command = nil
+        work?.cancel(); busy = false; pulls = []; groups = []; runnerError = ""; command = nil
         indicator(.labelColor)
         refresh()
     }
@@ -118,7 +118,7 @@ enum Command {
         let batches = (overviewRepos.count+7)/8
         let graph = batches + (visible && tab == 1 ? 1 : 0)
         let rest = visible && selectedRun != nil && runs.contains { $0.id == selectedRun && $0.active } ? 2 : 1
-        return max(graph,rest)
+        return max(graph,rest,visible && tab == 0 ? overviewRepos.count : 1)
     }
     func schedule() {
         timer?.cancel()
@@ -178,7 +178,7 @@ enum Command {
         work?.cancel()
         busy = false
         repo = ""
-        runners = []; pulls = []; merged = []; runs = []; selectRun(nil); runIssue = ""
+        groups = []; pulls = []; merged = []; runs = []; selectRun(nil); runIssue = ""
         runnerError = ""; error = ""; note = ""; updated = nil; command = nil
 
         indicator(.labelColor)
@@ -237,24 +237,19 @@ enum Command {
 
                 }
                 if visible && tab == 0 {
-                    do {
-                        let fleet:Fleet = try await api.get(base+"/actions/runners?per_page=100")
-                        try Task.checkCancellation()
-                        runners = fleet.runners.sorted { $0.name < $1.name }
-                        runnerError = ""
-                    } catch {
-                        try Task.checkCancellation()
-                        runners = []
-                        runnerError = error.localizedDescription
-                    }
-
+                    let result = try await api.groups(overviewRepos)
+                    try Task.checkCancellation()
+                    groups = result.0
+                    runnerError = result.1
                 }
                 if visible && tab == 2 {
                     do {
-                        let page:Runs = try await api.get(base+"/actions/runs?per_page=10")
+                        let recent = try await GitHub.latestRuns { page in
+                            try await api.get(base+"/actions/runs?per_page=100&page="+String(page))
+                        }
                         try Task.checkCancellation()
                         let old = runs.first { $0.id == selectedRun }
-                        runs = Array(page.workflow_runs.prefix(10))
+                        runs = recent
                         runIssue = ""
 
                         if let id = selectedRun {
