@@ -1,4 +1,4 @@
-# GitPulse 1.10.2
+# GitPulse 1.10.3
 
 Dansk menulinjeapp til macOS 13+ på Intel og Apple Silicon.
 
@@ -19,7 +19,7 @@ Dansk menulinjeapp til macOS 13+ på Intel og Apple Silicon.
 
 Brug den røde **Opdater**-knap fra version 1.2. Ved ny installation kan du [hente ZIP-filen](https://github.com/direhawks/gitpulse/releases/latest), pakke den ud og flytte GitPulse til Programmer. Fra 1.9 skal du først installere [1.10](https://github.com/direhawks/gitpulse/releases/tag/v1.10). 1.10 er sidste version med det gamle certifikat. Herefter kontrollerer GitPulse ZIP-filen mod udgivelsens tag, en godkendt kørsel af mac.yml på main og GitHubs SHA-256. Hvis kørslen er udløbet, kræves manuel installation. Appen er ikke notariseret af Apple. Du kan blive bedt om at godkende Nøglering igen ved overgangen.
 
-Fra 1.10.1 bruger GitPulse samme post direkte i Nøglering. Ved fejl -25308 beder GitPulse selv om adgang. Hvis Nøglering er låst, kan du låse den op og prøve igen. GitPulse kontrollerer afviste login og fornyer automatisk adgangen, når GitHub udsteder en fornyelsesnøgle. Ved tilbagekaldt adgang kan du vælge **Forbind igen**. De to seneste opdateringspakker bevares sammen med hele versionshistorikken.
+Fra 1.10.1 bruger GitPulse samme post direkte i Nøglering. Ved fejl -25308 beder GitPulse selv om adgang. Hvis Nøglering er låst, kan du låse den op og prøve igen. Ved næste login beder GitPulse om `offline_access` til automatisk fornyelse. Se status under **Indstillinger → Konto**. Ved en kortvarig afvisning uden fornyelsesnøgle kontrolleres login igen efter mindst 30 sekunder. Ved tilbagekaldt adgang kan du vælge **Forbind igen**. De to seneste opdateringspakker bevares sammen med hele versionshistorikken.
 
 Opret en [OAuth-app](https://github.com/settings/applications/new) med repoets URL som hjemmeside og callback. Aktivér **Enable Device Flow**. Indsæt kun Client ID i GitPulse. OAuth-tilladelsen `repo` giver læse- og skriveadgang, også til private repos. Tokenet gemmes i Nøglering. Skrivebeskyttelse gælder lokalt i appen.
 

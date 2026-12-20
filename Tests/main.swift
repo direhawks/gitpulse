@@ -28,8 +28,8 @@ func loginTests() throws {
     let req = try GitHub.makeRequest(path,method:"POST",body:["client_id":"test","grant_type":"urn:ietf:params:oauth:grant-type:device_code","device_code":"a+b="])
     precondition(req.value(forHTTPHeaderField:"Content-Type") == "application/x-www-form-urlencoded")
     precondition(String(decoding:req.httpBody!,as:UTF8.self) == "client_id=test&device_code=a%2Bb%3D&grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code")
-    let start = try GitHub.makeRequest("https://github.com/login/device/code",method:"POST",body:["client_id":"test","scope":"repo"])
-    precondition(String(decoding:start.httpBody!,as:UTF8.self) == "client_id=test&scope=repo")
+    let start = try GitHub.makeRequest("https://github.com/login/device/code",method:"POST",body:GitHub.deviceParameters("test"))
+    precondition(String(decoding:start.httpBody!,as:UTF8.self) == "client_id=test&scope=repo%20offline_access")
     let merge = try GitHub.makeRequest("https://api.github.com/repos/a/b/pulls/1/merge",token:"example",method:"PUT",body:["sha":"test"])
     precondition(merge.value(forHTTPHeaderField:"Content-Type") == "application/json")
     for status in [200,400] {
@@ -117,6 +117,16 @@ precondition(recent.map(\.id) == [0]+Array(99...107))
 print("Skipped runs pagination passed")
 
 func sessionTests() async throws {
+    var recovery = LoginRecovery()
+    let now = Date()
+    precondition(!recovery.rejected(at:now))
+    precondition(!recovery.rejected(at:now.addingTimeInterval(29)))
+    precondition(recovery.rejected(at:now.addingTimeInterval(30)))
+    recovery.accepted()
+    precondition(!recovery.rejected(at:now.addingTimeInterval(90)))
+    let expired = Data(#"{"error":"bad_refresh_token"}"#.utf8)
+    let invalid = HTTPURLResponse(url:URL(string:"https://github.com/login/oauth/access_token")!,statusCode:400,httpVersion:nil,headerFields:nil)!
+    do { _ = try GitHub.checked(expired,invalid,oauth:true); fatalError() } catch is Reconnect {}
     let old = try Credentials.stored(Data("legacy".utf8))
     precondition(old.access == "legacy" && !old.renewalDue)
     let grant:Grant = try GitHub.decode(Data(#"{"access_token":"new","refresh_token":"rotated","expires_in":60}"#.utf8))

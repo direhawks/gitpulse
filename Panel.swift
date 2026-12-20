@@ -37,6 +37,12 @@ struct Panel: View {
                         .buttonStyle(.plain).help("Indstillinger")
                 }
             }
+            if m.savePending && !m.needsLogin {
+                HStack {
+                    Text("Login er aktivt, men kunne ikke gemmes i Nøglering.").font(.callout)
+                    Button("Gem igen") { m.saveLogin() }
+                }
+            }
             if !m.error.isEmpty {
                 HStack {
                     Text(m.error).foregroundStyle(.red).textSelection(.enabled)
@@ -60,7 +66,7 @@ struct Panel: View {
                 Spacer()
                 if let release = m.release {
                     Button("Opdater "+release.version) { askUpdate = true }
-                        .buttonStyle(.borderedProminent).tint(.red).foregroundStyle(.white).disabled(m.sending)
+                        .buttonStyle(.borderedProminent).tint(.red).foregroundStyle(.white).disabled(m.sending || m.savePending)
                         .alert("Opdater og genstart GitPulse?",isPresented:$askUpdate) {
                             Button("Annuller",role:.cancel) {}
                             Button("Opdater") { settings = false; m.install() }
@@ -101,7 +107,7 @@ struct Panel: View {
             Text("Indsæt det offentlige Client ID fra din OAuth-app. Aktivér Enable Device Flow. Brug aldrig en Client Secret eller et token.")
                 .fixedSize(horizontal:false,vertical:true)
             TextField("Client ID",text:$m.client).textFieldStyle(.roundedBorder)
-            Text("GitPulse beder om repo-adgang, som giver læse- og skriveadgang til dine tilgængelige repos, også private. Login gemmes i Nøglering.")
+            Text("GitPulse beder om repo-adgang, som giver læse- og skriveadgang til dine tilgængelige repos, også private. GitPulse beder også om automatisk fornyelse og gemmer login i Nøglering.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
             Button("Log ind med GitHub") { m.login() }.buttonStyle(.borderedProminent).disabled(!m.valid)
             Link("Registrer en OAuth-app på GitHub",destination:URL(string:"https://github.com/settings/applications/new")!)
@@ -198,7 +204,7 @@ struct Panel: View {
                                     .frame(width:34,height:34).background(mint.opacity(0.13),in:Circle())
                                 VStack(alignment:.leading) {
                                     Text(m.account).bold()
-                                    Text(m.needsLogin ? "Forbind igen" : "GitHub-konto").font(.caption).foregroundStyle(.secondary)
+                                    Text(m.loginStatus).font(.caption).foregroundStyle(.secondary)
                                 }
                                 Spacer()
                                 Link("Administrer adgang",destination:URL(string:"https://github.com/settings/applications")!)
