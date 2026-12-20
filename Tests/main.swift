@@ -193,6 +193,15 @@ if ProcessInfo.processInfo.environment["GITPULSE_TEST_KEYCHAIN"] == "1" {
     _ = try fallback("save",value:sample)
     let recovered = try fallback("read")
     precondition(recovered == sample)
+    // Simulate two rotations and a restart using only the isolated test keychain.
+    for index in 1...2 {
+        let expected = Credentials("access-\(index)",refresh:"refresh-\(index)",expires:Date().addingTimeInterval(28800))
+        _ = try fallback("save",value:JSONEncoder().encode(expected))
+        let restored = try Credentials.stored(fallback("read")!)
+        precondition(restored.access == expected.access && restored.refresh == expected.refresh &&
+                     restored.expires != nil && !restored.renewalDue)
+    }
+    print("Rotated credentials restored from Keychain")
     _ = try fallback("remove")
     let removed = try fallback("read")
     precondition(removed == nil)
