@@ -462,7 +462,7 @@ extension Panel {
                 Image(systemName:symbol(state)).foregroundStyle(color(state))
                 VStack(alignment:.leading) {
                     Text(job.name).lineLimit(1)
-                    Text((job.runner_name ?? label(state))+" · \(steps.filter{$0.status == "completed"}.count)/\(steps.count) trin").font(.caption).foregroundStyle(.secondary)
+                    Text((job.runner_name ?? label(state))+(steps.isEmpty ? "" : " · \(steps.filter{$0.status == "completed"}.count)/\(steps.count) trin")).font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
                 ClockBadge(start:job.started_at,end:job.completed_at,active:job.status == "in_progress")
