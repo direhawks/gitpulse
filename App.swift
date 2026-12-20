@@ -56,7 +56,7 @@ struct GitPulse {
 }
 
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
-    private let item = NSStatusBar.system.statusItem(withLength: 32)
+    private let item = NSStatusBar.system.statusItem(withLength: 28)
     private let pop = NSPopover()
     private let model = Model()
     private var outsideMonitor:Any?
@@ -104,16 +104,16 @@ struct GitPulse {
         model.refresh()
     }
     func update(_ color:NSColor) {
-        let image = NSImage(size:NSSize(width:26,height:20),flipped:true) { _ in
+        let image = NSImage(size:NSSize(width:22,height:20),flipped:true) { _ in
             color.setStroke()
             let line = NSBezierPath()
             line.lineWidth = 2
             line.lineJoinStyle = .round
             line.move(to:NSPoint(x:5,y:12))
-            for p in [NSPoint(x:10,y:12),NSPoint(x:13,y:4),NSPoint(x:17,y:16),NSPoint(x:19,y:12),NSPoint(x:21,y:12)] { line.line(to:p) }
-            line.move(to:NSPoint(x:7,y:7))
-            line.curve(to:NSPoint(x:10,y:12),controlPoint1:NSPoint(x:7,y:10),controlPoint2:NSPoint(x:8,y:11))
-            for p in [NSPoint(x:3,y:12),NSPoint(x:7,y:5),NSPoint(x:23,y:12)] {
+            for p in [NSPoint(x:8,y:12),NSPoint(x:11,y:4),NSPoint(x:14,y:16),NSPoint(x:16,y:12),NSPoint(x:17,y:12)] { line.line(to:p) }
+            line.move(to:NSPoint(x:6,y:7))
+            line.curve(to:NSPoint(x:8,y:12),controlPoint1:NSPoint(x:6,y:10),controlPoint2:NSPoint(x:7,y:11))
+            for p in [NSPoint(x:3,y:12),NSPoint(x:6,y:5),NSPoint(x:19,y:12)] {
                 line.appendOval(in:NSRect(x:p.x-2,y:p.y-2,width:4,height:4))
             }
             line.stroke()

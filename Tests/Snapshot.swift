@@ -46,6 +46,12 @@ import AppKit
     view.cacheDisplay(in:view.bounds,to:rep)
     try rep.representation(using:.png,properties:[:])!.write(to:URL(fileURLWithPath:"out/"+filename+".png"))
     }
+    let many = (1...12).map { Runner(id:$0,name:"langt-runnernavn-\($0)",status:"online",busy:false) }
+    let board = RunnerBoard(groups:[RunnerGroup(repo:"team-a/meridian",members:many),
+                                   RunnerGroup(repo:"team-b/meridian",members:many),m.groups[2]])
+    precondition(board.title(0) == "team-a/meridian" && board.title(1) == "team-b/meridian")
+    let grid = NSHostingView(rootView:board.frame(width:442))
+    precondition(grid.fittingSize.width == 442 && grid.fittingSize.height > 120)
     m.groups.removeLast()
     m.repos.append("direhawks/renderbox")
     m.overview = m.repos
@@ -59,7 +65,7 @@ import AppKit
     try render(Panel(m:m,showSettings:true),"settings")
     m.merged = [second]
     try render(Panel(m:m,initialTab:1),"pulls")
-    m.runs = try GitHub.decode(Data(#"[{"id":10,"name":"GitPulse PR","html_url":"https://github.com/direhawks/gitpulse","status":"in_progress","head_branch":"build/gitpulse-1.10.1","display_title":"Actions med PR-kort","updated_at":"2026-01-01T10:00:00Z"},{"id":9,"name":"GitPulse udgivelse","html_url":"https://github.com/direhawks/gitpulse","status":"completed","conclusion":"success","head_branch":"main","display_title":"GitPulse 1.9","updated_at":"2026-01-01T10:00:00Z"}]"#.utf8))
+    m.runs = try GitHub.decode(Data(#"[{"id":10,"name":"GitPulse PR","html_url":"https://github.com/direhawks/gitpulse","status":"in_progress","head_branch":"build/gitpulse-1.10.2","display_title":"Runnerkort og smallere ikon","updated_at":"2026-01-01T10:00:00Z"},{"id":9,"name":"GitPulse udgivelse","html_url":"https://github.com/direhawks/gitpulse","status":"completed","conclusion":"success","head_branch":"main","display_title":"GitPulse 1.10.1","updated_at":"2026-01-01T10:00:00Z"}]"#.utf8))
     m.repo = m.repos[1]
     m.selectedRun = 10
     m.jobs = try GitHub.decode(Data(#"[{"id":1,"name":"Regression","html_url":"https://github.com","status":"completed","conclusion":"success"},{"id":2,"name":"macOS og ZIP-opdatering","html_url":"https://github.com","status":"in_progress","runner_name":"macos-15","started_at":"\#(time.string(from:Date().addingTimeInterval(-76)))","steps":[{"number":1,"name":"Build","status":"in_progress"}]},{"id":3,"name":"Testsignering","html_url":"https://github.com","status":"queued"}]"#.utf8))
