@@ -18,8 +18,8 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <key>CFBundleExecutable</key><string>GitPulse</string>
 <key>CFBundleIdentifier</key><string>dk.direhawks.GitPulse</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>1.8</string>
-<key>CFBundleVersion</key><string>9</string>
+<key>CFBundleShortVersionString</key><string>1.8.1</string>
+<key>CFBundleVersion</key><string>10</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>LSUIElement</key><true/>
 <key>CFBundleIconFile</key><string>AppIcon</string>
@@ -27,7 +27,7 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 </dict></plist>
 PLIST
 plutil -lint "$app/Contents/Info.plist"
-xcrun swiftc -swift-version 5 GitHub.swift Activity.swift Updates.swift Tests/main.swift -o "$tmp/tests"
+xcrun swiftc -swift-version 5 GitHub.swift Activity.swift Updates.swift KeychainAccess.swift Tests/main.swift -o "$tmp/tests"
 if [[ "${PR_BUILD:-0}" != 1 ]]; then "$tmp/tests"; fi
 unset GITPULSE_CI_READ_TOKEN
 bin="$app/Contents/MacOS/GitPulse"

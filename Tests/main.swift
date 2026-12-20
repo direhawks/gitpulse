@@ -146,3 +146,40 @@ func sessionTests() async throws {
     print("Session recovery and no write replay OK")
 }
 try await sessionTests()
+
+func keychainFallbackTests() throws {
+    let sample = Data("session".utf8)
+    for operation in ["read","save","remove"] {
+        var calls = 0
+        let result = try KeychainAccess.resolve(-25308,data:nil,operation:operation) {
+            calls += 1
+            return sample
+        }
+        precondition(calls == 1 && result == sample)
+    }
+    let missing = try KeychainAccess.resolve(-25300,data:nil,operation:"read") { fatalError() }
+    precondition(missing == nil)
+    do {
+        _ = try KeychainAccess.resolve(-128,data:nil,operation:"read") { fatalError() }
+        fatalError()
+    } catch is Problem {}
+    print("Keychain -25308 fallback OK, denial respected")
+}
+try keychainFallbackTests()
+
+if ProcessInfo.processInfo.environment["GITPULSE_TEST_KEYCHAIN"] == "1" {
+    let service = "dk.direhawks.GitPulse.test."+UUID().uuidString
+    let sample = Data(UUID().uuidString.utf8)
+    func fallback(_ operation:String, value:Data? = nil) throws -> Data? {
+        try KeychainAccess.resolve(-25308,data:nil,operation:operation) {
+            try KeychainAccess.direct(operation,value:value,service:service)
+        }
+    }
+    _ = try fallback("save",value:sample)
+    let recovered = try fallback("read")
+    precondition(recovered == sample)
+    _ = try fallback("remove")
+    let removed = try fallback("read")
+    precondition(removed == nil)
+    print("Default Keychain write/read/delete OK")
+}

@@ -36,6 +36,9 @@ struct Panel: View {
             if !m.error.isEmpty {
                 HStack {
                     Text(m.error).foregroundStyle(.red).textSelection(.enabled)
+                    if m.retryVault {
+                        Button("Prøv igen") { m.restore() }
+                    }
                     if m.needsLogin {
                         Button("Forbind igen") { settings = false; tab = 0; m.reconnect() }
                             .disabled(m.sending || m.busy)
