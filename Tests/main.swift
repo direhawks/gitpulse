@@ -1,13 +1,32 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
+#if os(macOS)
 if CommandLine.arguments.count == 4 {
     let a = CommandLine.arguments
-    let backup = try Release.replace(Data(contentsOf:URL(fileURLWithPath:a[1])),version:a[2],target:URL(fileURLWithPath:a[3]))
+    let target = URL(fileURLWithPath:a[3])
+    let backup = try Release.replace(version:a[2],target:target) { stage in
+        try Release.run("/usr/bin/ditto",["-x","-k",a[1],stage.path])
+    }
     precondition(FileManager.default.fileExists(atPath:backup.path))
-    print("ZIP replacement and backup OK")
+    let files = try localSources()
+    let rebuilt = try Release(tag_name:"v"+a[2]).install(files,target:target)
+    precondition(FileManager.default.fileExists(atPath:rebuilt.path))
+    print("ZIP replacement, local rebuild and backup OK")
     exit(0)
 }
 
+#endif
+func localSources() throws -> [String:Data] {
+    let names = try FileManager.default.contentsOfDirectory(atPath:".").filter { $0.hasSuffix(".swift") }
+    var files:[String:Data] = [:]
+    for name in names + ["VERSION","Icon.png","assemble.sh","Fonts/OFL.txt","Fonts/Poppins-Bold.ttf"] {
+        files[name] = try Data(contentsOf:URL(fileURLWithPath:name))
+    }
+    return files
+}
 func selfTest() throws {
     let empty: Fleet = try GitHub.decode(Data(#"{"runners":[]}"#.utf8))
     precondition(empty.runners.isEmpty)
@@ -28,8 +47,8 @@ func loginTests() throws {
     let req = try GitHub.makeRequest(path,method:"POST",body:["client_id":"test","grant_type":"urn:ietf:params:oauth:grant-type:device_code","device_code":"a+b="])
     precondition(req.value(forHTTPHeaderField:"Content-Type") == "application/x-www-form-urlencoded")
     precondition(String(decoding:req.httpBody!,as:UTF8.self) == "client_id=test&device_code=a%2Bb%3D&grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code")
-    let start = try GitHub.makeRequest("https://github.com/login/device/code",method:"POST",body:["client_id":"test","scope":"repo"])
-    precondition(String(decoding:start.httpBody!,as:UTF8.self) == "client_id=test&scope=repo")
+    let start = try GitHub.makeRequest("https://github.com/login/device/code",method:"POST",body:GitHub.deviceParameters("test"))
+    precondition(String(decoding:start.httpBody!,as:UTF8.self) == "client_id=test&scope=repo%20offline_access")
     let merge = try GitHub.makeRequest("https://api.github.com/repos/a/b/pulls/1/merge",token:"example",method:"PUT",body:["sha":"test"])
     precondition(merge.value(forHTTPHeaderField:"Content-Type") == "application/json")
     for status in [200,400] {
@@ -66,15 +85,23 @@ func activityTests() throws {
     precondition(Pull.menu([success]) == .ready)
     precondition(Pull.menu([success,pending]) == .waiting)
     precondition(Pull.menu([success,pending,failure]) == .failed)
-    let asset = Release.Asset(id:1,size:3,name:"GitPulse-1.10.zip",digest:"sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
-    let release = Release(tag_name:"v1.10",assets:[asset])
+    let release = Release(tag_name:"v1.10")
     precondition(release.newer(than:"1.2") && !release.newer(than:"1.10"))
+    precondition(!Release(tag_name:"v1.10/../test").newer(than:"1.2"))
     let build = Release.Builds.Build(id:5,head_sha:"abc",event:"push",path:".github/workflows/mac.yml",head_branch:"main",conclusion:"success")
     precondition(build.matches("abc") && !build.matches("def"))
-    let job = Job(id:1,name:"GitPulse v1.10 "+asset.digest!,html_url:"",status:"completed",steps:nil,runner_name:nil,conclusion:"success",started_at:nil,completed_at:nil)
-    precondition(release.publication([job],digest:asset.digest!) && !release.publication([job],digest:"sha256:wrong"))
-    try Release.verify(Data("abc".utf8),asset:asset)
-    do { try Release.verify(Data("xyz".utf8),asset:asset); fatalError() } catch is Problem {}
+    var files = try localSources()
+    let entries = files.map { Release.Tree.Entry(path:$0.key,type:"blob",mode:"100644",sha:String(repeating:"c",count:40),size:$0.value.count) }
+    let inputs = try Release.Tree(truncated:false,tree:entries).inputs()
+    precondition(inputs.count == files.count)
+    let link = Release.Tree.Entry(path:"Extra.swift",type:"blob",mode:"120000",sha:String(repeating:"a",count:40),size:5)
+    do { _ = try Release.Tree(truncated:false,tree:entries+[link]).inputs(); fatalError() } catch is Problem {}
+    let digest = try Release.digest(files)
+    if let expected = ProcessInfo.processInfo.environment["EXPECTED_SOURCE_SHA"] { precondition(expected == digest) }
+    let job = Job(id:1,name:"GitPulse v1.10 sha256:"+digest,html_url:"",status:"completed",steps:nil,runner_name:nil,conclusion:"success",started_at:nil,completed_at:nil)
+    files["App.swift"] = Data("modified".utf8)
+    let changed = try Release.digest(files)
+    precondition(release.publication([job],digest:"sha256:"+digest) && !release.publication([job],digest:"sha256:"+changed))
     print("PR signals and update checks passed")
 }
 try activityTests()
@@ -93,8 +120,19 @@ if let token = ProcessInfo.processInfo.environment["GITPULSE_CI_READ_TOKEN"] {
     if let latest = workflows.workflow_runs.first {
         _ = try await client.jobList("/repos/"+project+"/actions/runs/"+String(latest.id))
     }
-    let latest:Release = try await client.get(Release.path+"/latest")
-    _ = try await latest.releaseBuild(client)
+    if let sha = ProcessInfo.processInfo.environment["GITPULSE_PR_HEAD"] {
+        let version:Release.Blob = try await client.get(Release.repo+"/contents/VERSION?ref="+sha)
+        let received = try version.bytes()
+        let files = try localSources()
+        precondition(received == files["VERSION"])
+        let remote:Release.Tree = try await client.get(Release.repo+"/git/trees/"+sha+"?recursive=1")
+        let entries = try remote.inputs()
+        precondition(Set(entries.map(\.path)) == Set(files.keys))
+        let file = entries.first { $0.path == "App.swift" }!
+        let blob:Release.Blob = try await client.get(Release.repo+"/git/blobs/"+file.sha)
+        let data = try blob.bytes()
+        precondition(data == files[file.path])
+    }
     print("GitHub read-only API checks passed")
 }
 let startTime = Date(timeIntervalSince1970:0)
@@ -117,6 +155,16 @@ precondition(recent.map(\.id) == [0]+Array(99...107))
 print("Skipped runs pagination passed")
 
 func sessionTests() async throws {
+    var recovery = LoginRecovery()
+    let now = Date()
+    precondition(!recovery.rejected(at:now))
+    precondition(!recovery.rejected(at:now.addingTimeInterval(29)))
+    precondition(recovery.rejected(at:now.addingTimeInterval(30)))
+    recovery.accepted()
+    precondition(!recovery.rejected(at:now.addingTimeInterval(90)))
+    let expired = Data(#"{"error":"bad_refresh_token"}"#.utf8)
+    let invalid = HTTPURLResponse(url:URL(string:"https://github.com/login/oauth/access_token")!,statusCode:400,httpVersion:nil,headerFields:nil)!
+    do { _ = try GitHub.checked(expired,invalid,oauth:true); fatalError() } catch is Reconnect {}
     let old = try Credentials.stored(Data("legacy".utf8))
     precondition(old.access == "legacy" && !old.renewalDue)
     let grant:Grant = try GitHub.decode(Data(#"{"access_token":"new","refresh_token":"rotated","expires_in":60}"#.utf8))
@@ -152,6 +200,7 @@ func sessionTests() async throws {
 }
 try await sessionTests()
 
+#if os(macOS)
 func keychainFallbackTests() throws {
     let sample = Data("session".utf8)
     for operation in ["read","save","remove"] {
@@ -183,12 +232,22 @@ if ProcessInfo.processInfo.environment["GITPULSE_TEST_KEYCHAIN"] == "1" {
     _ = try fallback("save",value:sample)
     let recovered = try fallback("read")
     precondition(recovered == sample)
+    // Simulate two rotations and a restart using only the isolated test keychain.
+    for index in 1...2 {
+        let expected = Credentials("access-\(index)",refresh:"refresh-\(index)",expires:Date().addingTimeInterval(28800))
+        _ = try fallback("save",value:JSONEncoder().encode(expected))
+        let restored = try Credentials.stored(fallback("read")!)
+        precondition(restored.access == expected.access && restored.refresh == expected.refresh &&
+                     restored.expires != nil && !restored.renewalDue)
+    }
+    print("Rotated credentials restored from Keychain")
     _ = try fallback("remove")
     let removed = try fallback("read")
     precondition(removed == nil)
     print("Default Keychain write/read/delete OK")
 }
 
+#endif
 func pulseTests() throws {
     let checks:[Check] = try GitHub.decode(Data(#"[{"status":"COMPLETED","conclusion":"SUCCESS"},{"status":"IN_PROGRESS"},{"status":"QUEUED"},{"state":"FAILURE"},{"status":"COMPLETED","conclusion":"SKIPPED"}]"#.utf8))
     let groups = CheckGroups(checks)

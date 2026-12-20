@@ -71,7 +71,14 @@ enum Command {
     private var credentials:Credentials?
     private var renewal:Task<Void,Never>?
     private var retryAfter = Date.distantPast
+    private var recovery = LoginRecovery()
+    @Published var savePending = false
     @Published var needsLogin = false
+    var loginStatus:String {
+        if needsLogin { return "Forbind igen" }
+        if savePending { return "Login er ikke gemt" }
+        return credentials?.refresh == nil ? "Uden automatisk fornyelse" : "Automatisk fornyelse"
+    }
     private var work:Task<Void,Never>?
     private var loginTask:Task<Void,Never>?
     private var timer:Task<Void,Never>?
@@ -100,7 +107,7 @@ enum Command {
     private var lastUpdate = Date.distantPast
 
 
-    var version:String { Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "1.10.2" }
+    var version:String { Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "1.10.3" }
 
     @Published var overview:[String] = []
     static let intervals = [1,5,10,30,60,120]
@@ -139,6 +146,7 @@ enum Command {
         catch { retryVault = true; self.error = error.localizedDescription }
     }
     func connect(_ token:Credentials) {
+        recovery.accepted()
         credentials = token
         api = GitHub(token:token.access)
         needsLogin = false
@@ -147,14 +155,25 @@ enum Command {
         refresh()
         schedule()
     }
+    func saveLogin() {
+        guard let credentials else { return }
+        do {
+            try Vault.save(credentials)
+            savePending = false
+        } catch { savePending = true }
+    }
     private func reconnectRequired() {
         needsLogin = true
-        retryAfter = Date().addingTimeInterval(60)
         error = Reconnect().localizedDescription
+    }
+    private func confirmRejection() {
+        if recovery.rejected(at:Date()) { reconnectRequired(); return }
+        retryAfter = recovery.verifyAfter ?? Date()
+        error = "Kontrollerer automatisk GitHub-login igen om 30 sek."
     }
     private func renewLogin() {
         guard renewal == nil else { return }
-        guard let key = credentials?.refresh, valid else { reconnectRequired(); return }
+        guard let key = credentials?.refresh, valid else { confirmRejection(); return }
         renewal = Task {
             defer { if !Task.isCancelled { renewal = nil } }
             do {
@@ -162,7 +181,8 @@ enum Command {
                 try Task.checkCancellation()
                 credentials = next
                 api = GitHub(token:next.access)
-                try Vault.save(next)
+                recovery.accepted()
+                saveLogin()
                 retryAfter = .distantPast
                 needsLogin = false
                 error = ""
@@ -170,7 +190,8 @@ enum Command {
                 refresh(reload:true)
             } catch {
                 guard !Task.isCancelled else { return }
-                if error is Reconnect || error is Unauthorized { reconnectRequired() }
+                if error is Reconnect { reconnectRequired() }
+                else if error is Unauthorized { confirmRejection() }
                 else {
                     retryAfter = Date().addingTimeInterval(30)
                     self.error = error.localizedDescription
@@ -214,9 +235,8 @@ enum Command {
                 openDevice()
                 let token = try await GitHub.wait(id,d)
                 try Task.checkCancellation()
-                do { try Vault.save(token) }
-                catch { note = "Login gælder kun denne session. " + error.localizedDescription }
                 connect(token)
+                saveLogin()
             } catch {
                 if Task.isCancelled { return }
                 self.error = error.localizedDescription
@@ -242,6 +262,8 @@ enum Command {
         renewal?.cancel()
         renewal = nil
         credentials = nil
+        savePending = false
+        recovery.accepted()
         needsLogin = false
         timer?.cancel()
         work?.cancel()
@@ -271,16 +293,20 @@ enum Command {
         refresh()
     }
     func refresh(reload:Bool = false) {
-        guard let api, !busy, !sending, renewal == nil, reload || Date() >= retryAfter else { return }
+        guard let api, !busy, !sending, !needsLogin, renewal == nil, reload || Date() >= retryAfter else { return }
+        if let due = recovery.verifyAfter, Date() < due { return }
         if credentials?.renewalDue == true { renewLogin(); return }
         checkUpdate(force:reload)
         busy = true
         work = Task {
             defer { if !Task.isCancelled { busy = false } }
             do {
-                if account == "…" {
+                if account == "…" || recovery.verifyAfter != nil {
                     let user:Account = try await api.get("/user")
                     try Task.checkCancellation()
+                    recovery.accepted()
+                    retryAfter = .distantPast
+                    error = ""
                     account = user.login
                 }
                 if reload || repos.isEmpty || Date().timeIntervalSince(lastRepos) > 300 {
@@ -380,7 +406,7 @@ enum Command {
         }
     }
     func perform() {
-        guard !readOnly, let action = command, let api, !sending else { return }
+        guard !readOnly, let action = command, let api, !sending, renewal == nil, !needsLogin else { return }
         let target = action.target(repo)
         command = nil
         sending = true
@@ -404,7 +430,7 @@ enum Command {
         updateTask?.cancel()
         updateTask = Task {
             do {
-                let item:Release = try await api.get(Release.path+"/latest")
+                let item = try await Release.latest(api)
                 try Task.checkCancellation()
                 release = item.newer(than:version) ? item : nil
                 updateMessage = release == nil ? "Du har den nyeste version." : "Ny version: "+item.version
@@ -412,15 +438,16 @@ enum Command {
         }
     }
     func install() {
-        guard let api, let update = release, !sending, update.newer(than:version) else { return }
+        guard let api, let update = release, !sending, renewal == nil, !savePending, update.newer(than:version) else { return }
         sending = true
         note = "Henter og kontrollerer GitPulse "+update.version+"…"
         let target = Bundle.main.bundleURL
         Task {
             do {
-                let data = try await update.download(api)
+                let files = try await update.sources(api)
+                note = "Bygger og tester GitPulse på din Mac…"
                 let backup = try await Task.detached {
-                    try Release.replace(data,version:update.version,target:target)
+                    try update.install(files,target:target)
                 }.value
                 do {
                     let config = NSWorkspace.OpenConfiguration()

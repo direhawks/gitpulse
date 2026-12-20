@@ -5,25 +5,7 @@ enum Vault {
     static let legacyID = "dk.direhawks.GitPulse"
     @discardableResult
     static func call(_ operation:String, _ value:Data? = nil) throws -> Data? {
-        if Bundle.main.object(forInfoDictionaryKey:"GitPulseLeaf") == nil {
-            return try KeychainAccess.direct(operation,value:value,service:vaultID)
-        }
-        guard let requirement = peerRequirement(vaultID) else { throw Problem("GitPulse mangler en gyldig signatur.") }
-        let connection = NSXPCConnection(serviceName:vaultID)
-        connection.setCodeSigningRequirement(requirement)
-        connection.remoteObjectInterface = NSXPCInterface(with:VaultProtocol.self)
-        connection.resume()
-        defer { connection.invalidate() }
-        var status = errSecInternalComponent
-        var data:Data?
-        let proxy = connection.synchronousRemoteObjectProxyWithErrorHandler { error in
-            NSLog("GitPulse Vault XPC error %ld",(error as NSError).code)
-        }
-        guard let vault = proxy as? VaultProtocol else { throw Problem("Ingen forbindelse til Nøglering.") }
-        vault.execute(operation,value:value) { result,bytes in status = result; data = bytes }
-        return try KeychainAccess.resolve(status,data:data,operation:operation) {
-            try KeychainAccess.direct(operation,value:value,service:vaultID)
-        }
+        try KeychainAccess.direct(operation,value:value,service:"dk.direhawks.GitPulse.Vault")
     }
 
     static func read() throws -> Credentials? {

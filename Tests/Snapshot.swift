@@ -65,7 +65,7 @@ import AppKit
     try render(Panel(m:m,showSettings:true),"settings")
     m.merged = [second]
     try render(Panel(m:m,initialTab:1),"pulls")
-    m.runs = try GitHub.decode(Data(#"[{"id":10,"name":"GitPulse PR","html_url":"https://github.com/direhawks/gitpulse","status":"in_progress","head_branch":"build/gitpulse-1.10.2","display_title":"Runnerkort og smallere ikon","updated_at":"2026-01-01T10:00:00Z"},{"id":9,"name":"GitPulse udgivelse","html_url":"https://github.com/direhawks/gitpulse","status":"completed","conclusion":"success","head_branch":"main","display_title":"GitPulse 1.10.1","updated_at":"2026-01-01T10:00:00Z"}]"#.utf8))
+    m.runs = try GitHub.decode(Data(#"[{"id":10,"name":"GitPulse PR","html_url":"https://github.com/direhawks/gitpulse","status":"in_progress","head_branch":"build/gitpulse-1.10.3","display_title":"Automatisk loginfornyelse","updated_at":"2026-01-01T10:00:00Z"},{"id":9,"name":"GitPulse udgivelse","html_url":"https://github.com/direhawks/gitpulse","status":"completed","conclusion":"success","head_branch":"main","display_title":"GitPulse 1.10.2","updated_at":"2026-01-01T10:00:00Z"}]"#.utf8))
     m.repo = m.repos[1]
     m.selectedRun = 10
     m.jobs = try GitHub.decode(Data(#"[{"id":1,"name":"Regression","html_url":"https://github.com","status":"completed","conclusion":"success"},{"id":2,"name":"macOS og ZIP-opdatering","html_url":"https://github.com","status":"in_progress","runner_name":"macos-15","started_at":"\#(time.string(from:Date().addingTimeInterval(-76)))","steps":[{"number":1,"name":"Build","status":"in_progress"}]},{"id":3,"name":"Testsignering","html_url":"https://github.com","status":"queued"}]"#.utf8))

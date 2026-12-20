@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 struct Problem: LocalizedError {
     let text: String
@@ -32,6 +35,18 @@ struct Credentials: Codable {
     var renewalDue:Bool {
         refresh != nil && (expires?.timeIntervalSinceNow ?? .infinity) < 120
     }
+}
+
+// Only count confirmed authentication failures. A single burst of 401s
+// must not send the user through device authorization again.
+struct LoginRecovery {
+    private(set) var verifyAfter:Date?
+    mutating func rejected(at now:Date) -> Bool {
+        if let date = verifyAfter { return now >= date }
+        verifyAfter = now.addingTimeInterval(30)
+        return false
+    }
+    mutating func accepted() { verifyAfter = nil }
 }
 
 struct Device: Decodable { let device_code, user_code: String; let expires_in, interval: Int }
@@ -98,7 +113,7 @@ struct GitHub {
               url.host == (token.isEmpty ? "github.com" : "api.github.com") else { throw Problem("Ugyldig adresse.") }
         var req = URLRequest(url:url,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:20)
         req.httpMethod = method
-        req.setValue("GitPulse/1.10.2",forHTTPHeaderField:"User-Agent")
+        req.setValue("GitPulse/1.10.3",forHTTPHeaderField:"User-Agent")
         req.setValue("application/json",forHTTPHeaderField:"Accept")
         if !token.isEmpty { req.setValue("Bearer "+token,forHTTPHeaderField:"Authorization") }
         if let body, token.isEmpty {
@@ -185,9 +200,12 @@ struct GitHub {
         default: throw Problem("GitHub returnerede HTTP \(http.statusCode). Kontrollér adgang og indstillinger.")
         }
     }
+    static func deviceParameters(_ client:String) -> [String:String] {
+        ["client_id":client,"scope":"repo offline_access"]
+    }
     static func start(_ client: String) async throws -> Device {
         let data = try await request("https://github.com/login/device/code",method:"POST",
-                                     body:["client_id":client,"scope":"repo"])
+                                     body:deviceParameters(client))
         guard let device: Device = try? decode(data) else { throw Problem("Kontrollér Client ID og Enable Device Flow på GitHub.") }
         return device
     }

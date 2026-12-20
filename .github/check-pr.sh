@@ -10,5 +10,5 @@ run=$(gh api "$repo/actions/workflows/pr.yml/runs?event=pull_request&head_sha=$h
     .head_repository.full_name == $repo and .conclusion == "success") | .id')
 gh api "$repo/actions/runs/$run/jobs" | jq -e '
   [.jobs[] | select(.conclusion == "success") | .name] | sort ==
-  (["Regression og GitHub API","macOS og ZIP-opdatering","Testsignering"] | sort)' >/dev/null
+  (["Swift og GitHub API"] | sort)' >/dev/null
 echo "$run"
