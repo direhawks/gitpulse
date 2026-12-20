@@ -18,7 +18,7 @@ keyUsage=critical,digitalSignature,keyCertSign
 extendedKeyUsage=codeSigning
 CFG
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -config "$dir/cfg" -keyout "$dir/key" -out "$dir/cert" 2>/dev/null
-openssl pkcs12 -export -in "$dir/cert" -inkey "$dir/key" -out "$dir/test.p12" -passout env:GITPULSE_P12_PASSWORD -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg sha1
+openssl pkcs12 -export -name "GitPulse Signing" -in "$dir/cert" -inkey "$dir/key" -out "$dir/test.p12" -passout env:GITPULSE_P12_PASSWORD -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg sha1
 export GITPULSE_P12=$(base64 -i "$dir/test.p12")
 export GITPULSE_CERT_SHA256=$(openssl x509 -in "$dir/cert" -outform DER | shasum -a 256 | cut -d' ' -f1)
 bash sign.sh "$dir/test.zip"

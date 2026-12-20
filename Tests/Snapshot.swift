@@ -43,46 +43,8 @@ import AppKit
     view.cacheDisplay(in:view.bounds,to:rep)
     try rep.representation(using:.png,properties:[:])!.write(to:URL(fileURLWithPath:"out/"+filename+".png"))
     }
-    let board = VStack(alignment:.leading,spacing:12) {
-        ForEach(0..<3,id:\.self) { i in
-            Text(["A   ·   Faste pladser","B   ·   Runnerfelter","C   ·   Én runner pr. linje"][i]).font(.headline)
-            if i == 0 { RunnerBoard(groups:m.groups) } else { OptionBoard(groups:m.groups,variant:i) }
-        }
-    }.padding(16).frame(width:474).background(Color(red:0.135,green:0.14,blue:0.16)).environment(\.colorScheme,.dark)
-    try render(board,"options")
     m.groups.remove(at:1)
     try render(Panel(m:m,expandedID:first.id),"preview")
     print("Repository routing and preview OK")
 }
 
-struct OptionBoard:View {
-    let groups:[RunnerGroup]
-    let variant:Int
-    var body:some View {
-        let board = RunnerBoard(groups:groups)
-        VStack(alignment:.leading,spacing:variant == 1 ? 5 : 8) {
-            ForEach(groups.indices,id:\.self) { i in
-                let members = groups[i].members
-                if variant == 1 {
-                    HStack(spacing:6) {
-                        board.tag(i).frame(width:98,alignment:.leading)
-                        ForEach(members) { r in
-                            board.runner(r).frame(width:members.count == 1 ? 289 : 83,alignment:.leading).padding(.horizontal,7).padding(.vertical,6)
-                                .background(.white.opacity(0.055),in:RoundedRectangle(cornerRadius:6))
-                        }
-                    }
-                } else {
-                    if i > 0 { Divider() }
-                    ForEach(members) { r in
-                        HStack(spacing:10) {
-                            Group { if r.id == members.first?.id { board.tag(i) } else { Text("") } }.frame(width:105,alignment:.leading)
-                            board.runner(r)
-                            Spacer()
-                            Text(!r.online ? "Offline" : (r.busy ? "Aktiv" : "Ledig")).font(.caption).foregroundStyle(!r.online ? Color.red : (r.busy ? Color.yellow : Color.secondary))
-                        }
-                    }
-                }
-            }
-        }.frame(maxWidth:.infinity,alignment:.leading).padding(11).background(.white.opacity(0.035),in:RoundedRectangle(cornerRadius:10))
-    }
-}

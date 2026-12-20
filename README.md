@@ -1,4 +1,4 @@
-# GitPulse 1.4
+# GitPulse 1.5
 
 Dansk menulinjeapp til macOS 13+ på Intel og Apple Silicon.
 
@@ -7,13 +7,13 @@ Dansk menulinjeapp til macOS 13+ på Intel og Apple Silicon.
 *Mac-visning med eksempeldata.*
 
 - **Oversigt** viser åbne PR’er. Vælg flere repos i Oversigt eller under tandhjulet. Vælg **Følg valgt repo** for at vende tilbage til ét. Menulinjens farve følger de viste PR’er.
-- **Runners** viser navne for hvert valgt repo med egne runners. Vælg rækker, kolonner eller farvekoder under tandhjulet. Grøn betyder ledig, gul aktiv og rød offline.
+- **Runners** viser navne for hvert valgt repo med egne runners. Statuslys og navne står på faste pladser i hver række. Grøn betyder ledig, gul aktiv og rød offline.
 - **Pulls** og **Actions** viser de seneste ti fletninger og kørsler for repoet øverst. GitPulse husker valgene pr. konto. Kørsler med status `skipped` tæller ikke med.
 - **Indstillinger** giver skrivebeskyttelse og opdatering hver 1, 5, 10, 30, 60 eller 120 sekunder. Ved flere samtidige forespørgsler kan intervallet blive længere. Testtider tæller lokalt hvert sekund, når GitHub leverer starttid.
 
 ## Installation
 
-Brug den røde **Opdater**-knap fra version 1.2. Ved ny installation kan du [hente ZIP-filen](https://github.com/direhawks/gitpulse/releases/latest), pakke den ud og flytte GitPulse til Programmer. Appen er ad hoc-signeret uden Apple-notarisering.
+Brug den røde **Opdater**-knap fra version 1.2. Ved ny installation kan du [hente ZIP-filen](https://github.com/direhawks/gitpulse/releases/latest), pakke den ud og flytte GitPulse til Programmer. Fra 1.5 kræver udgivelser en fast signeringsidentitet. Appen er ikke notariseret af Apple. Du kan blive bedt om at godkende Nøglering igen ved overgangen.
 
 Opret en [OAuth-app](https://github.com/settings/applications/new) med repoets URL som hjemmeside og callback. Aktivér **Enable Device Flow**. Indsæt kun Client ID i GitPulse. OAuth-tilladelsen `repo` giver læse- og skriveadgang, også til private repos. Tokenet gemmes i Nøglering. Skrivebeskyttelse gælder lokalt i appen.
 

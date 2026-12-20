@@ -18,12 +18,17 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Check temporary signing identity
+        run: |
+          mkdir -p "$RUNNER_TEMP/check/GitPulse.app/Contents/MacOS"
+          printf "int main(void){return 0;}" | clang -x c - -o "$RUNNER_TEMP/check/GitPulse.app/Contents/MacOS/GitPulse"
+          printf "%s" "<plist version=\"1.0\"><dict><key>CFBundleExecutable</key><string>GitPulse</string><key>CFBundleIdentifier</key><string>dk.direhawks.GitPulse</string></dict></plist>" > "$RUNNER_TEMP/check/GitPulse.app/Contents/Info.plist"
+          ditto -c -k --keepParent "$RUNNER_TEMP/check/GitPulse.app" "$RUNNER_TEMP/sample.zip"
+          bash Tests/signing.sh "$RUNNER_TEMP/sample.zip"
       - run: bash build.sh
         env:
           PREVIEW: "1"
           GITPULSE_CI_READ_TOKEN: ${{ github.token }}
-      - name: Test signing with disposable identity
-        run: bash Tests/signing.sh out/GitPulse-1.5.zip
       - name: Sign release
         if: github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release GitPulse 1.5 [publish]')
         env:
