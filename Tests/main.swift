@@ -92,3 +92,15 @@ let later = startTime.addingTimeInterval(3672)
 precondition(Check.elapsed(start:startTime,end:nil,active:true,now:later) == "1:01:12")
 precondition(Check.elapsed(start:startTime,end:endTime,active:false,now:later) == "01:05")
 precondition(Check.elapsed(start:startTime,end:nil,active:false,now:later) == "–")
+
+let recent = try await GitHub.latestRuns { page in
+    precondition(page <= 2)
+    return Runs(workflow_runs:(0..<100).map { index in
+        let n = (page-1)*100+index
+        return Run(id:n,name:nil,html_url:"",status:n == 0 ? "in_progress" : "completed",
+                   conclusion:n == 0 ? nil : (n < 99 ? "skipped" : "failure"),
+                   head_branch:nil,updated_at:Date(),workflow_id:nil,display_title:nil,event:nil,created_at:nil)
+    })
+}
+precondition(recent.map(\.id) == [0]+Array(99...107))
+print("Skipped runs pagination passed")

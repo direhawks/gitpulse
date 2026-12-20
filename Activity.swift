@@ -172,3 +172,48 @@ extension Check {
         return t < 3600 ? String(format:"%02d:%02d",t/60,t%60) : String(format:"%d:%02d:%02d",t/3600,t/60%60,t%60)
     }
 }
+
+struct RunnerGroup:Identifiable {
+    let repo:String
+    let members:[Runner]
+    var id:String { repo }
+    var name:String { String(repo.split(separator:"/").last ?? "") }
+}
+extension GitHub {
+    static func latestRuns(fetch:(Int) async throws -> Runs) async throws -> [Run] {
+        var kept:[Run] = []
+        var seen = Set<Int>()
+        var page = 1
+        while kept.count < 10 {
+            let batch = try await fetch(page).workflow_runs
+            for run in batch where run.conclusion != "skipped" && seen.insert(run.id).inserted {
+                kept.append(run)
+                if kept.count == 10 { return kept }
+            }
+            if batch.count < 100 { break }
+            page += 1
+        }
+        return kept
+    }
+    func groups(_ repos:[String]) async throws -> ([RunnerGroup],String) {
+        var groups:[RunnerGroup] = []
+        var issues:[String] = []
+        for repo in repos {
+            var members:[Runner] = []
+            do {
+                var page = 1
+                while true {
+                    let result:Fleet = try await get("/repos/\(repo)/actions/runners?per_page=100&page=\(page)")
+                    members += result.runners
+                    if result.runners.count < 100 { break }
+                    page += 1
+                }
+                if !members.isEmpty { groups.append(RunnerGroup(repo:repo,members:members.sorted { $0.name < $1.name })) }
+            } catch {
+                try Task.checkCancellation()
+                issues.append(repo+" · "+error.localizedDescription)
+            }
+        }
+        return (groups,issues.joined(separator:"\n"))
+    }
+}

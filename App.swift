@@ -20,7 +20,7 @@ struct GitPulse {
             precondition(!model.valid)
             for user in ["","test","test-with-runners"] {
                 if user == "test-with-runners" {
-                    model.runners = (1...12).map { Runner(id:$0,name:"Runner-\($0)",status:"online",busy:$0 == 1) }
+                    model.groups = [RunnerGroup(repo:"example/test",members:(1...12).map { Runner(id:$0,name:"Runner-\($0)",status:"online",busy:$0 == 1) })]
                 }
                 model.account = user
                 let view = NSHostingView(rootView: Panel(m:model))
