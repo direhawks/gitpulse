@@ -5,6 +5,9 @@ enum Vault {
     static let legacyID = "dk.direhawks.GitPulse"
     @discardableResult
     static func call(_ operation:String, _ value:Data? = nil) throws -> Data? {
+        if Bundle.main.object(forInfoDictionaryKey:"GitPulseLeaf") == nil {
+            return try KeychainAccess.direct(operation,value:value,service:vaultID)
+        }
         guard let requirement = peerRequirement(vaultID) else { throw Problem("GitPulse mangler en gyldig signatur.") }
         let connection = NSXPCConnection(serviceName:vaultID)
         connection.setCodeSigningRequirement(requirement)
