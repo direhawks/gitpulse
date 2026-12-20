@@ -25,7 +25,7 @@ jobs:
           persist-credentials: false
       - run: python3 Tests/retention.py
       - run: xcrun swiftc -swift-version 5 GitHub.swift Activity.swift Updates.swift KeychainAccess.swift Tests/main.swift -o "$RUNNER_TEMP/tests"
-      - run: '"$RUNNER_TEMP/tests"'
+      - run: bash Tests/keychain.sh "$RUNNER_TEMP/tests"
         env:
           GITPULSE_CI_READ_TOKEN: ${{ github.token }}
           GITPULSE_PR: ${{ github.event.number }}
