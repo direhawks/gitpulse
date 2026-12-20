@@ -100,7 +100,7 @@ enum Command {
     private var lastUpdate = Date.distantPast
 
 
-    var version:String { Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "1.10.1" }
+    var version:String { Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "1.10.2" }
 
     @Published var overview:[String] = []
     static let intervals = [1,5,10,30,60,120]

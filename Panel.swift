@@ -516,12 +516,6 @@ struct RunnerBoard:View {
         let group = groups[index]
         return groups.filter { $0.name.lowercased() == group.name.lowercased() }.count > 1 ? group.repo : group.name
     }
-    func tag(_ index:Int) -> some View {
-        HStack(spacing:8) {
-            Image(systemName:"book.closed")
-            Text(title(index)).lineLimit(1).truncationMode(.middle)
-        }.font(.system(size:12)).foregroundStyle(.primary.opacity(0.82)).help(groups[index].repo)
-    }
     func runner(_ r:Runner) -> some View {
         let status = !r.online ? "Offline" : (r.busy ? "Aktiv" : "Ledig")
         return HStack(spacing:6) {
@@ -534,17 +528,43 @@ struct RunnerBoard:View {
     }
     @State private var expanded = false
     func lights(_ members:[Runner]) -> some View {
-        VStack(alignment:.trailing,spacing:6) {
+        VStack(alignment:.leading,spacing:6) {
             ForEach(Array(stride(from:0,to:members.count,by:10)),id:\.self) { start in
                 HStack(spacing:8) {
                     ForEach(members[start..<min(start+10,members.count)]) { r in
                         let description = r.name+" · "+(!r.online ? "Offline" : (r.busy ? "Aktiv" : "Ledig"))
-                        RunnerLight(runner:r).frame(width:9,height:9)
+                        RunnerLight(runner:r).frame(width:11,height:11)
                             .help(description).accessibilityLabel(description)
                     }
                 }
             }
         }
+    }
+    func card(_ index:Int) -> some View {
+        let group = groups[index]
+        let members = group.members
+        return Button { expanded.toggle() } label: {
+            VStack(alignment:.leading,spacing:11) {
+                HStack(spacing:8) {
+                    Text(title(index)).font(.system(size:13,weight:.semibold))
+                        .lineLimit(1).truncationMode(.middle).help(group.repo)
+                    Spacer(minLength:0)
+                    Text("\(members.filter(\.online).count)/\(members.count)")
+                        .font(.system(size:12).monospacedDigit()).foregroundStyle(.secondary).fixedSize()
+                }
+                if expanded {
+                    VStack(alignment:.leading,spacing:7) {
+                        ForEach(members) { r in runner(r) }
+                    }
+                } else {
+                    lights(members)
+                }
+            }.padding(.horizontal,12).padding(.vertical,10)
+             .frame(maxWidth:.infinity,alignment:.leading)
+             .background(Color(red:0.14,green:0.16,blue:0.21),in:RoundedRectangle(cornerRadius:11))
+             .overlay(RoundedRectangle(cornerRadius:11).stroke(.white.opacity(0.10)).allowsHitTesting(false))
+             .contentShape(Rectangle())
+        }.buttonStyle(.plain)
     }
     var body:some View {
         let all = groups.flatMap(\.members)
@@ -559,26 +579,10 @@ struct RunnerBoard:View {
                     if active > 0 { Text("· \(active) "+(active == 1 ? "aktiv" : "aktive")).foregroundStyle(.yellow) }
                 }.font(.caption).foregroundStyle(.secondary).contentShape(Rectangle())
             }.buttonStyle(.plain)
-            VStack(alignment:.leading,spacing:8) {
-                ForEach(groups.indices,id:\.self) { i in
-                    let members = groups[i].members
-                    HStack(alignment:expanded ? .top : .center,spacing:8) {
-                        tag(i).frame(maxWidth:expanded ? 126 : .infinity,alignment:.leading)
-                        if expanded {
-                            VStack(alignment:.leading,spacing:7) {
-                                ForEach(members) { r in runner(r) }
-                            }
-                        } else {
-                            lights(members)
-                            Text("\(members.filter(\.online).count)/\(members.count)")
-                                .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                                .frame(width:65,alignment:.trailing)
-                        }
-                    }
-                    Divider()
-                }
-            }.frame(maxWidth:.infinity,alignment:.leading).padding(.vertical,4).padding(.horizontal,6)
-             .contentShape(Rectangle()).onTapGesture { expanded.toggle() }
+            LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:10,alignment:.topLeading),
+                                    count:expanded || groups.count == 1 ? 1 : 2),spacing:10) {
+                ForEach(groups.indices,id:\.self) { i in card(i) }
+            }.padding(.bottom,4)
         }
     }
 }
