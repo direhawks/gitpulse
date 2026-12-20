@@ -60,7 +60,7 @@ struct OptionBoard:View {
     let variant:Int
     var body:some View {
         let board = RunnerBoard(groups:groups)
-        VStack(spacing:variant == 1 ? 5 : 8) {
+        VStack(alignment:.leading,spacing:variant == 1 ? 5 : 8) {
             ForEach(groups.indices,id:\.self) { i in
                 let members = groups[i].members
                 if variant == 1 {
