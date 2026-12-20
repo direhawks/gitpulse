@@ -10,21 +10,22 @@ import AppKit
     m.repos = [m.repo,"direhawks/gitpulse"]
     m.overview = m.repos
     m.groups = [
-        RunnerGroup(repo:m.repo,members:(1...3).map { Runner(id:$0,name:$0 == 3 ? "meridian-macbook-m4-arm64" : "meridian-ci-\($0)",status:"online",busy:$0 == 1) }),
-        RunnerGroup(repo:"direhawks/renderbox",members:[Runner(id:1,name:"renderbox-4090",status:"online",busy:false)]),
+        RunnerGroup(repo:m.repo,members:(1...5).map { Runner(id:$0,name:$0 == 3 ? "meridian-macbook-m4-arm64" : "meridian-ci-\($0)",status:"online",busy:$0 == 1 || $0 == 3) }),
+        RunnerGroup(repo:"direhawks/renderbox",members:[Runner(id:1,name:"renderbox-4090",status:"offline",busy:false)]),
         RunnerGroup(repo:m.repos[1],members:[Runner(id:1,name:"MacBook",status:"offline",busy:false),Runner(id:2,name:"Mac mini",status:"online",busy:true)])
     ]
     let time = ISO8601DateFormatter()
     func sample(_ name:String,_ title:String,_ active:Bool) throws -> Pull {
         let start = time.string(from:Date().addingTimeInterval(-84))
+        let extra = active ? #",{"name":"Mac-build","status":"IN_PROGRESS","startedAt":""# + start + #""},{"name":"Validering","status":"QUEUED"}"# : ""
         let json = """
-        {"number":482,"title":"\(title)","url":"https://github.com/\(name)/pull/482","headRefOid":"abc","headRefName":"feature","baseRefName":"main","isDraft":false,"updatedAt":"2026-01-01T10:00:00Z","mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","commits":{"nodes":[{"commit":{"statusCheckRollup":{"state":"\(active ? "PENDING" : "SUCCESS")","contexts":{"totalCount":2,"nodes":[{"name":"Unit tests","status":"COMPLETED","conclusion":"SUCCESS","startedAt":"2026-01-01T10:00:00Z","completedAt":"2026-01-01T10:00:38Z"},{"name":"Regression tests","status":"\(active ? "IN_PROGRESS" : "COMPLETED")","startedAt":"\(start)","conclusion":\(active ? "null" : "\"SUCCESS\"")}]}}}}]}}
+        {"number":482,"title":"\(title)","url":"https://github.com/\(name)/pull/482","headRefOid":"abc","headRefName":"feature","baseRefName":"main","isDraft":false,"updatedAt":"2026-01-01T10:00:00Z","mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","commits":{"nodes":[{"commit":{"statusCheckRollup":{"state":"\(active ? "PENDING" : "SUCCESS")","contexts":{"totalCount":\(active ? 4 : 2),"nodes":[{"name":"Unit tests","status":"COMPLETED","conclusion":"SUCCESS","startedAt":"2026-01-01T10:00:00Z","completedAt":"2026-01-01T10:00:38Z"},{"name":"Regression tests","status":"\(active ? "IN_PROGRESS" : "COMPLETED")","startedAt":"\(start)","conclusion":\(active ? "null" : "\"SUCCESS\"")}\(extra)]}}}}]}}
         """
         return try GitHub.decode(Data(json.utf8))
     }
     let first = try sample(m.repo,"Opdatering af markedsdata",true)
     let second = try sample(m.repos[1],"Nye indstillinger",false)
-    precondition(first.progress == "1/2" && second.progress == "2/2")
+    precondition(first.progress == "1/4" && second.progress == "2/2")
     m.pulls = [first,second]
     precondition(first.id != second.id && Command.merge(second).target(m.repo) == second.source)
     precondition(Command.failed(1,second.source).target(m.repo) == second.source)
@@ -44,8 +45,17 @@ import AppKit
     view.cacheDisplay(in:view.bounds,to:rep)
     try rep.representation(using:.png,properties:[:])!.write(to:URL(fileURLWithPath:"out/"+filename+".png"))
     }
-    m.groups.remove(at:1)
-    try render(Panel(m:m),"preview")
+    m.groups.removeLast()
+    m.repos.append("direhawks/renderbox")
+    m.overview = m.repos
+    let history:[Check] = try GitHub.decode(Data(#"[{"name":"Regression tests","conclusion":"SUCCESS","startedAt":"2026-01-01T10:00:00Z","completedAt":"2026-01-01T10:02:48Z"}]"#.utf8))
+    m.timings[m.repo] = TimingHistory(history+history+history)
+    try render(Panel(m:m,expandedID:first.id),"preview")
+    precondition(Model.toggled(m.repo,in:m.repos) == Array(m.repos.dropFirst()))
+    precondition(Model.toggled(m.repo,in:[m.repo]).isEmpty)
+    m.repos.append("direhawks/ecopulse")
+    m.overview = Array(m.repos.prefix(3))
+    try render(Panel(m:m,showSettings:true),"settings")
     print("Repository routing and preview OK")
 }
 

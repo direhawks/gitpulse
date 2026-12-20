@@ -5,14 +5,16 @@ struct Panel: View {
     @ObservedObject var m: Model
     @State private var tab = 0
     @State private var settings = false
+    @State private var preferenceTab = 0
     let tabs = ["Oversigt","Pulls","Actions"]
     @State private var selectedPull:String?
     @State private var selectedJob:Int?
     @State private var askUpdate = false
     private let mint = Color(red:0.39,green:0.84,blue:0.65)
     private let dark = Color(red:0.09,green:0.095,blue:0.11)
-    init(m:Model, expandedID:String? = nil) {
+    init(m:Model, expandedID:String? = nil, showSettings:Bool = false) {
         self.m = m
+        _settings = State(initialValue:showSettings)
         _selectedPull = State(initialValue:expandedID)
     }
     var body: some View {
@@ -21,7 +23,8 @@ struct Panel: View {
                 Image(nsImage:NSApp.applicationIconImage).resizable().frame(width:40,height:40)
                 Text("GitPulse").font(.custom("Poppins-Bold",fixedSize:20))
                 Spacer()
-                if !m.repos.isEmpty {
+                if settings { Text("Indstillinger").foregroundStyle(.secondary) }
+                else if !m.repos.isEmpty {
                     Menu {
                         ForEach(m.repos,id:\.self) { name in Button(name) { m.select(name) } }
                     } label: {
@@ -70,7 +73,7 @@ struct Panel: View {
             }.font(.caption).foregroundStyle(.secondary).buttonStyle(.plain)
         }
         .padding(16).frame(width:490)
-        .background(Color(red:0.135,green:0.14,blue:0.16))
+        .background(settings ? Color(red:0.135,green:0.14,blue:0.16) : Color(red:0.087,green:0.098,blue:0.137))
         .preferredColorScheme(.dark).environment(\.colorScheme,.dark).tint(.mint)
         .onChange(of:m.repo) { _ in selectedPull = nil; selectedJob = nil }
         .onChange(of:tab) { _ in selectedPull = nil; selectedJob = nil; m.selectRun(nil); m.changeTab(tab) }
@@ -109,52 +112,112 @@ struct Panel: View {
             Divider()
             ForEach(m.repos,id:\.self) { name in
                 Toggle(name,isOn:Binding(get:{ m.overviewRepos.contains(name) },set:{ yes in
-                    var names = m.overviewRepos
-                    if yes { names.append(name) } else { names.removeAll { $0 == name } }
-                    m.choose(names)
+                    if yes != m.overviewRepos.contains(name) { m.choose(Model.toggled(name,in:m.overviewRepos)) }
                 }))
             }
         } label: {
-            Label(m.overview.isEmpty ? "Oversigt · valgt repo" : "Oversigt · "+String(m.overview.count)+" valgte",systemImage:"square.stack")
-        }.disabled(m.sending).help(m.overviewRepos.joined(separator:", "))
+            Label(m.overview.isEmpty ? "Valgt repo" : String(m.overview.count)+" repos",systemImage:"square.stack").font(.caption)
+        }.menuStyle(.borderlessButton).disabled(m.sending).help(m.overviewRepos.joined(separator:", "))
     }
-    func card<C:View>(_ title:String,_ icon:String,@ViewBuilder content:()->C) -> some View {
-        VStack(alignment:.leading,spacing:10) {
-            Label(title,systemImage:icon).font(.headline).foregroundStyle(mint)
-            content()
-        }.frame(maxWidth:.infinity,alignment:.leading).padding(13)
-        .background(.white.opacity(0.038),in:RoundedRectangle(cornerRadius:11))
-        .overlay(RoundedRectangle(cornerRadius:11).stroke(.white.opacity(0.07)))
+    func segments(_ names:[String], selection:Binding<Int>, accent:Bool = false) -> some View {
+        HStack(spacing:2) {
+            ForEach(names.indices,id:\.self) { i in
+                let active = selection.wrappedValue == i
+                Button { selection.wrappedValue = i } label: {
+                    Text(names[i]).font(.system(size:12,weight:.medium))
+                        .frame(maxWidth:.infinity).padding(.vertical,6)
+                        .contentShape(Rectangle())
+                        .foregroundStyle(active ? (accent ? mint : Color.white) : .white.opacity(0.65))
+                        .background(active ? (accent ? mint : Color.white).opacity(0.19) : .clear,in:RoundedRectangle(cornerRadius:7))
+                }.buttonStyle(.plain).accessibilityAddTraits(active ? .isSelected : [])
+            }
+        }.padding(3).background(dark,in:RoundedRectangle(cornerRadius:9))
+    }
+    func card<C:View>(spacing:CGFloat = 10,@ViewBuilder content:()->C) -> some View {
+        VStack(alignment:.leading,spacing:spacing,content:content)
+            .frame(maxWidth:.infinity,alignment:.leading).padding(13)
+            .background(.white.opacity(0.038),in:RoundedRectangle(cornerRadius:11))
+            .overlay(RoundedRectangle(cornerRadius:11).stroke(.white.opacity(0.07)))
+    }
+    var overviewPreferences:some View {
+        let intervals = Model.intervals
+        return VStack(alignment:.leading,spacing:9) {
+            card(spacing:7) {
+                HStack {
+                    Text("Opdateringsinterval").bold()
+                    Spacer()
+                    Text("\(m.interval) sek.").bold().foregroundStyle(mint)
+                }
+                segments(intervals.map { "\($0) s" },selection:Binding(
+                    get:{ intervals.firstIndex(of:m.interval) ?? 2 },
+                    set:{ m.interval = intervals[$0] }),accent:true)
+            }
+            card(spacing:7) {
+                HStack {
+                    Text("Repos i Oversigt").bold()
+                    Spacer()
+                    Text("\(m.overviewRepos.count) valgte").font(.caption).foregroundStyle(.secondary)
+                }
+                HStack {
+                    Text("Følg valgt repo")
+                    Spacer()
+                    Toggle("Følg valgt repo",isOn:Binding(get:{ m.overview.isEmpty },
+                    set:{ m.choose($0 ? [] : [m.repo]) })).labelsHidden().toggleStyle(.switch).controlSize(.small)
+                }
+                ForEach(m.repos,id:\.self) { name in
+                    Divider()
+                    let selected = m.overviewRepos.contains(name)
+                    Button {
+                        m.choose(Model.toggled(name,in:m.overviewRepos))
+                    } label: {
+                        HStack(spacing:9) {
+                            Circle().fill(m.repoColor(name)).frame(width:9,height:9)
+                            Text(m.repoLabel(name)).lineLimit(1).truncationMode(.middle)
+                            Spacer()
+                            Image(systemName:selected ? "checkmark.square.fill" : "square")
+                                .font(.system(size:16)).foregroundStyle(selected ? mint : Color.secondary)
+                        }.frame(minHeight:18).contentShape(Rectangle())
+                    }.buttonStyle(.plain).help(name).accessibilityValue(selected ? "Valgt" : "Ikke valgt")
+                }
+            }.disabled(m.sending || m.repo.isEmpty)
+            Text("Pulls og Actions følger altid repoet øverst i appen.").font(.caption).foregroundStyle(.secondary)
+            if m.interval == 1 { Text("Ved tæt trafik tilpasses intervallet til GitHubs kapacitet.").font(.caption).foregroundStyle(.secondary) }
+        }
     }
     var preferences:some View {
-        ScrollView {
-            VStack(spacing:12) {
-                card("Visning og opdatering","slider.horizontal.3") {
-                    HStack {
-                        Text("Hent nye data hvert")
-                        Spacer()
-                        Picker("Interval",selection:$m.interval) {
-                            ForEach([1,5,10,30,60,120],id:\.self) { n in Text("\(n) sek.").tag(n) }
-                        }.labelsHidden().frame(width:105)
+        VStack(spacing:12) {
+            segments(["Oversigt","Konto","Opdateringer"],selection:$preferenceTab)
+            ScrollView {
+                VStack(spacing:12) {
+                    if preferenceTab == 0 { overviewPreferences }
+                    else if preferenceTab == 1 {
+                        card {
+                            HStack {
+                                Text(String(m.account.prefix(1)).uppercased()).bold().foregroundStyle(mint)
+                                    .frame(width:34,height:34).background(mint.opacity(0.13),in:Circle())
+                                VStack(alignment:.leading) {
+                                    Text(m.account).bold()
+                                    Text(m.needsLogin ? "Forbind igen" : "GitHub-konto").font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Link("Administrer adgang",destination:URL(string:"https://github.com/settings/applications")!)
+                            }
+                            Divider()
+                            Toggle("Skrivebeskyttelse",isOn:$m.readOnly).toggleStyle(.switch).controlSize(.small)
+                            Text("Deaktiverer merge og genkørsel i GitPulse.").font(.caption).foregroundStyle(.secondary)
+                            if !m.runnerError.isEmpty { Text(m.runnerError).font(.caption) }
+                            Divider()
+                            Button("Log ud") { m.logout(); settings = false; tab = 0 }.foregroundStyle(.red).disabled(m.sending)
+                        }
+                    } else {
+                        card {
+                            Label("GitPulse "+m.version,systemImage:"arrow.down.circle").font(.headline).foregroundStyle(mint)
+                            if !m.updateMessage.isEmpty { Text(m.updateMessage).foregroundStyle(.secondary) }
+                            Button("Søg efter opdateringer") { m.checkUpdate(force:true) }
+                        }
                     }
-                    Divider()
-                    scopeMenu
-                    Text(m.interval == 1 ? "Ved tæt trafik tilpasses intervallet til GitHubs kapacitet." : "Pulls og Actions følger altid repoet øverst.").font(.caption).foregroundStyle(.secondary)
-                }
-                card("GitHub · "+m.account,"person.crop.circle") {
-                    Toggle("Skrivebeskyttet tilstand",isOn:$m.readOnly).toggleStyle(.switch).controlSize(.small)
-                    if !m.runnerError.isEmpty { Text(m.runnerError).font(.caption) }
-                    HStack {
-                        Link("Administrer adgang",destination:URL(string:"https://github.com/settings/applications")!)
-                        Spacer()
-                        Button("Log ud") { m.logout(); settings = false; tab = 0 }.disabled(m.sending)
-                    }
-                }
-                card("GitPulse "+m.version,"arrow.down.circle") {
-                    Text(m.updateMessage).font(.callout).foregroundStyle(.secondary)
-                    Button("Søg efter opdateringer") { m.checkUpdate(force:true) }
-                }
-            }.padding(.trailing,16)
+                }.padding(.trailing,14)
+            }.id(preferenceTab)
         }.frame(height:385)
     }
     func label(_ s:String) -> String {
@@ -180,17 +243,19 @@ struct Panel: View {
 extension Panel {
     var dashboard:some View {
         VStack(spacing:10) {
-            HStack(spacing:2) {
+            HStack(spacing:18) {
                 ForEach(tabs.indices,id:\.self) { i in
                     Button { tab = i } label: {
-                        Text(tabs[i]).font(.system(size:12,weight:.medium))
-                            .frame(maxWidth:.infinity).padding(.vertical,6)
+                        Text(tabs[i]).fontWeight(i == tab ? .semibold : .regular)
+                            .foregroundStyle(i == tab ? mint : Color.secondary)
+                            .padding(.horizontal,3).padding(.bottom,9).padding(.top,3)
+                            .overlay(alignment:.bottom) { if i == tab { Rectangle().fill(mint).frame(height:2) } }
                             .contentShape(Rectangle())
-                            .foregroundStyle(tab == i ? Color.white : .white.opacity(0.65))
-                            .background(tab == i ? Color.white.opacity(0.19) : .clear,in:RoundedRectangle(cornerRadius:7))
                     }.buttonStyle(.plain)
                 }
-            }.padding(3).background(dark,in:RoundedRectangle(cornerRadius:9))
+                Spacer()
+                if tab == 0 { scopeMenu.fixedSize().padding(.bottom,6) }
+            }.background(alignment:.bottom) { Divider() }
             if !m.note.isEmpty {
                 HStack { Text(m.note).font(.callout); Spacer(); Button("OK") { m.note = "" } }
             }
@@ -205,11 +270,11 @@ extension Panel {
             }
             ScrollView {
                 VStack(alignment:.leading,spacing:10) {
-                    if tab == 0 { fleet; scopeMenu }
+                    if tab == 0 { fleet }
                     if tab == 2 { actions }
                     else { pullList }
                 }.frame(maxWidth:.infinity,alignment:.leading).padding(.trailing,16)
-            }.frame(height:385).id(String(tab)+m.repo)
+            }.frame(height:tab == 0 ? 470 : 385).id(String(tab)+m.repo)
         }
     }
     func heading(_ title:String,_ detail:String) -> some View {
@@ -218,41 +283,46 @@ extension Panel {
             .foregroundStyle(.secondary).padding(.top,5)
     }
     @ViewBuilder var fleet:some View {
-        if !m.groups.isEmpty { RunnerBoard(groups:m.groups) }
+        if !m.groups.isEmpty { RunnerBoard(groups:m.groups,repoColor:m.repoColor) }
     }
     @ViewBuilder var pullList:some View {
-        let open = tab == 0
-        let list = open ? m.pulls : m.merged
-        let count = list.filter { $0.signal == .ready }.count
-        heading(open ? "Pull requests" : "Senest merged",open ? "\(count) klar" : "\(list.count) af 10")
-        if list.isEmpty { Text(m.busy && m.updated == nil ? "Henter…" : (open ? "Ingen åbne pull requests" : "Ingen flettede pull requests")).foregroundStyle(.secondary) }
+        let list = tab == 0 ? m.pulls : m.merged
+        if tab != 0 { heading("Senest merged","\(list.count) af 10") }
+        if list.isEmpty {
+            Text(m.busy && m.updated == nil ? "Henter…" : (tab == 0 ? "Ingen åbne pull requests" : "Ingen flettede pull requests")).foregroundStyle(.secondary)
+        }
         ForEach(list) { p in
-            pullRow(p)
-            if selectedPull == p.id { pullDetails(p) }
-            Divider()
+            let tint:Color = p.signal == .merged ? .purple : (p.signal == .failed ? .red : (p.signal == .ready ? mint : .yellow))
+            VStack(alignment:.leading,spacing:10) {
+                pullRow(p,tint:tint)
+                if selectedPull == p.id {
+                    pullDetails(p).id(p.id+p.headRefOid)
+                        .task(id:p.id+p.headRefOid+String(p.checks.contains { $0.running })) { await m.loadTimings(for:p) }
+                }
+            }.padding(12)
+             .background(LinearGradient(colors:[tint.opacity(0.085),.white.opacity(0.043)],startPoint:.leading,endPoint:.trailing),in:RoundedRectangle(cornerRadius:13))
+             .overlay(RoundedRectangle(cornerRadius:13).stroke(tint.opacity(0.19)).allowsHitTesting(false))
         }
     }
-    func pullRow(_ p:Pull) -> some View {
-        let tint:Color = p.signal == .merged ? .purple : (p.signal == .failed ? .red : (p.signal == .ready ? mint : .yellow))
-        return HStack {
+    func pullRow(_ p:Pull,tint:Color) -> some View {
+        let active = p.checks.filter(\.running).count
+        let summary = p.signal == .waiting && active > 0 ? "\(active) kører" : p.summary
+        return HStack(spacing:10) {
             Button { selectedPull = selectedPull == p.id ? nil : p.id } label: {
-                HStack {
-                    Image(systemName:p.mergedAt == nil ? "arrow.triangle.branch" : "arrow.triangle.merge").foregroundStyle(tint)
-                    VStack(alignment:.leading,spacing:2) {
+                HStack(spacing:11) {
+                    ProgressRing(p:p,tint:tint)
+                    VStack(alignment:.leading,spacing:4) {
                         Text(p.title).fontWeight(.semibold).lineLimit(2)
-                        HStack(spacing:5) {
-                            Text((tab == 0 ? p.source+" " : "")+"#\(p.number)")
-                                .truncationMode(.middle).help(p.id)
-                            if let progress = p.progress {
-                                HStack(spacing:4) {
-                                    Circle().fill(tint).frame(width:8,height:8)
-                                    Text(progress).monospacedDigit().fontWeight(.semibold).foregroundStyle(tint)
-                                }.fixedSize().help("Afsluttede checks / i alt")
+                        HStack(spacing:4) {
+                            if tab == 0 {
+                                Text(m.repoLabel(p.source)).foregroundStyle(m.repoColor(p.source)).fontWeight(.semibold)
+                                    .truncationMode(.middle).help(p.source)
                             }
-                            Text("· "+(p.mergedAt?.formatted() ?? p.summary)).layoutPriority(-1)
-                        }.font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                            Text("#\(p.number)").fixedSize()
+                            Text("· "+(p.mergedAt?.formatted() ?? summary)).layoutPriority(-1)
+                        }.font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
-                    Spacer()
+                    Spacer(minLength:0)
                 }.contentShape(Rectangle())
             }.buttonStyle(.plain)
             if p.signal == .ready && !m.readOnly {
@@ -260,33 +330,58 @@ extension Panel {
                     .tint(Color(red:0.13,green:0.49,blue:0.33)).disabled(m.sending)
             } else {
                 Text(p.signal == .merged ? "Merged" : (p.signal == .failed ? "Fejl" : (p.signal == .ready ? "Klar" : "Afventer")))
-                    .font(.caption.bold()).foregroundStyle(tint).padding(6).background(.white.opacity(0.035),in:RoundedRectangle(cornerRadius:5))
+                    .font(.caption.bold()).foregroundStyle(tint).padding(7).background(tint.opacity(0.10),in:RoundedRectangle(cornerRadius:7))
             }
-        }.padding(.vertical,3)
+        }
+    }
+    @ViewBuilder func checkRows(_ checks:[Check],_ p:Pull) -> some View {
+        ForEach(checks.indices,id:\.self) { i in
+            let c = checks[i]
+            HStack(spacing:7) {
+                Image(systemName:c.running ? "timer" : c.finished ? (c.passed ? "checkmark" : "xmark.circle") : "clock")
+                    .foregroundStyle(c.running ? Color.yellow : c.finished ? (c.passed ? mint : Color.red) : Color.secondary)
+                Text(c.title).lineLimit(1).truncationMode(.middle).help(c.title)
+                Spacer(minLength:0)
+                if c.running {
+                    ActiveTime(start:c.startedAt,duration:m.timings[p.source]?.medians[c.title])
+                } else if c.finished {
+                    if let id = c.runID, c.result == "FAILURE" { control("Genkør",.failed(id,p.source)) }
+                    if c.result != "SUCCESS" { Text(label(c.result)).font(.caption).foregroundStyle(.secondary) }
+                    if c.completedAt != nil { ClockBadge(start:c.startedAt,end:c.completedAt,active:false) }
+                }
+            }.font(.callout)
+        }
     }
     func pullDetails(_ p:Pull) -> some View {
-        VStack(alignment:.leading,spacing:7) {
-            Text(p.headRefName+" → "+p.baseRefName).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            ForEach(p.checks.indices,id:\.self) { i in
-                let check = p.checks[i]
-                HStack {
-                    Image(systemName:check.passed ? "checkmark" : symbol(check.result)).foregroundStyle(check.passed ? mint : color(check.result))
-                    Text(check.title).lineLimit(1)
-                    Spacer()
-                    if let id = check.runID, check.result == "FAILURE" { control("Genkør",.failed(id,p.source)) }
-                    ClockBadge(start:check.startedAt,end:check.completedAt,active:check.running)
+        let groups = CheckGroups(p.checks)
+        let total = p.rollup?.contexts.totalCount ?? 0
+        return VStack(alignment:.leading,spacing:9) {
+            if total > 0 && total == p.checks.count {
+                HStack(spacing:total > 24 ? 1 : 3) {
+                    ForEach(p.checks.indices,id:\.self) { i in
+                        let c = p.checks[i]
+                        Capsule().fill(c.finished ? (c.passed ? mint : Color.red) : (c.running ? Color.yellow : Color.white.opacity(0.12)))
+                            .frame(height:4).help(c.title)
+                    }
                 }
             }
-            let total = p.rollup?.contexts.totalCount ?? 0
-            let passed = p.checks.filter(\.passed).count
-            let status = p.conflict ? "Konflikter" : (p.mergeable == "MERGEABLE" ? "Ingen konflikter" : p.summary)
-            Text(status+" · "+(total == 0 ? "Ingen checks" : (total > p.checks.count ? "Viser \(p.checks.count) af \(total) checks" : "\(passed)/\(total) checks godkendt")))
-                .foregroundStyle(.secondary).font(.caption)
+            if total > p.checks.count { Text("Viser \(p.checks.count) af \(total) checks").font(.caption) }
+            if !groups.failed.isEmpty { checkRows(groups.failed,p) }
+            if !groups.running.isEmpty {
+                VStack(alignment:.leading,spacing:8) {
+                    Text("KØRER NU").font(.caption.bold()).tracking(1).foregroundStyle(.secondary)
+                    checkRows(groups.running,p)
+                }.padding(10).background(dark.opacity(0.75),in:RoundedRectangle(cornerRadius:9))
+            }
+            CheckDisclosure(groups:groups) { checks in checkRows(checks,p) }
             HStack {
+                Text(p.conflict ? "Konflikter" : p.headRefName+" → "+p.baseRefName).lineLimit(1).truncationMode(.middle)
+                    .foregroundStyle(p.conflict ? Color.red : Color.secondary).help(p.headRefName+" → "+p.baseRefName)
+                Spacer()
                 external("Vis kode",p.url+"/files")
                 external("Åbn på GitHub",p.url)
-            }
-        }.padding(12).frame(maxWidth:.infinity,alignment:.leading).background(dark,in:RoundedRectangle(cornerRadius:9))
+            }.font(.caption)
+        }
     }
     @ViewBuilder func control(_ title:String,_ action:Command) -> some View {
         if !m.readOnly { Button(title) { m.command = action }.disabled(m.sending).controlSize(.small) }
@@ -399,13 +494,13 @@ private struct ClockBadge:View {
 
 struct RunnerBoard:View {
     let groups:[RunnerGroup]
-    let colors:[Color] = [.mint,.purple,.blue,.orange,.pink,.cyan]
+    let repoColor:(String)->Color
     func title(_ index:Int) -> String {
         let group = groups[index]
         return groups.filter { $0.name.lowercased() == group.name.lowercased() }.count > 1 ? group.repo : group.name
     }
     func tag(_ index:Int) -> some View {
-        Text(title(index)).font(.system(size:12,weight:.semibold)).foregroundStyle(colors[index%colors.count])
+        Text(title(index)).font(.system(size:12,weight:.semibold)).foregroundStyle(repoColor(groups[index].repo))
             .fixedSize(horizontal:false,vertical:true).help(groups[index].repo)
     }
     func runner(_ r:Runner) -> some View {
@@ -418,20 +513,120 @@ struct RunnerBoard:View {
                 .foregroundStyle(!r.online ? Color.red : (r.busy ? Color.yellow : Color.secondary))
         }.help(r.name+" · "+status)
     }
-    var body:some View {
-        VStack(alignment:.leading,spacing:9) {
-            ForEach(groups.indices,id:\.self) { i in
-                if i > 0 { Divider() }
-                let members = groups[i].members
-                HStack(alignment:.top,spacing:8) {
-                    tag(i).frame(width:98,alignment:.leading)
-                    VStack(alignment:.leading,spacing:7) {
-                        ForEach(members) { r in runner(r) }
-                    }.frame(maxWidth:.infinity,alignment:.leading)
-                }
+    @State private var expanded = false
+    func lights(_ members:[Runner]) -> some View {
+        LazyVGrid(columns:[GridItem(.adaptive(minimum:11,maximum:11),spacing:5)],alignment:.leading,spacing:6) {
+            ForEach(members) { r in
+                let description = r.name+" · "+(!r.online ? "Offline" : (r.busy ? "Aktiv" : "Ledig"))
+                RunnerLight(runner:r).frame(width:10,height:10)
+                    .help(description).accessibilityLabel(description)
             }
-        }.frame(maxWidth:.infinity,alignment:.leading).padding(11)
-        .background(.white.opacity(0.035),in:RoundedRectangle(cornerRadius:10))
-        .overlay(RoundedRectangle(cornerRadius:10).stroke(.white.opacity(0.08)))
+        }.frame(maxWidth:.infinity,alignment:.leading)
+    }
+    func summary(_ members:[Runner]) -> some View {
+        let online = members.filter(\.online).count
+        let active = members.filter { $0.online && $0.busy }.count
+        let down = members.count-online
+        return HStack(spacing:4) {
+            if online > 0 { Text("\(online) online").foregroundStyle(.secondary) }
+            if active > 0 { Text("· \(active) "+(active == 1 ? "aktiv" : "aktive")).foregroundStyle(.yellow) }
+            if down > 0 { Text((online > 0 ? "· " : "")+"\(down) offline").foregroundStyle(.red) }
+        }.font(.caption).fixedSize()
+    }
+    var body:some View {
+        let all = groups.flatMap(\.members)
+        let active = all.filter { $0.online && $0.busy }.count
+        VStack(spacing:7) {
+            Button { expanded.toggle() } label: {
+                HStack(spacing:5) {
+                    Text("RUNNERS").tracking(1.2).bold()
+                    Image(systemName:expanded ? "chevron.up" : "chevron.down")
+                    Spacer()
+                    Text("\(all.filter(\.online).count)/\(all.count) online")
+                    if active > 0 { Text("· \(active) "+(active == 1 ? "aktiv" : "aktive")).foregroundStyle(.yellow) }
+                }.font(.caption).foregroundStyle(.secondary).contentShape(Rectangle())
+            }.buttonStyle(.plain)
+            VStack(alignment:.leading,spacing:8) {
+                ForEach(groups.indices,id:\.self) { i in
+                    if i > 0 { Divider() }
+                    let members = groups[i].members
+                    HStack(alignment:expanded ? .top : .center,spacing:8) {
+                        tag(i).frame(width:92,alignment:.leading)
+                        if expanded {
+                            VStack(alignment:.leading,spacing:7) {
+                                ForEach(members) { r in runner(r) }
+                            }
+                        } else {
+                            lights(members)
+                            summary(members)
+                        }
+                    }
+                }
+            }.frame(maxWidth:.infinity,alignment:.leading).padding(11)
+             .background(.white.opacity(0.045),in:RoundedRectangle(cornerRadius:11))
+             .overlay(RoundedRectangle(cornerRadius:11).stroke(.white.opacity(0.08)).allowsHitTesting(false))
+             .contentShape(Rectangle()).onTapGesture { expanded.toggle() }
+        }
+    }
+}
+
+private struct ProgressRing:View {
+    let p:Pull
+    let tint:Color
+    var body:some View {
+        let total = p.rollup?.contexts.totalCount ?? 0
+        let complete = p.checks.filter(\.finished).count
+        let valid = total > 0 && total == p.checks.count && p.mergedAt == nil
+        ZStack {
+            Circle().stroke(Color.white.opacity(0.13),lineWidth:3)
+            if valid {
+                Circle().trim(from:0,to:CGFloat(complete)/CGFloat(max(total,1)))
+                    .stroke(tint,style:StrokeStyle(lineWidth:3,lineCap:.round))
+                    .rotationEffect(.degrees(-90))
+                Text("\(complete)/\(total)").font(.system(size:12,weight:.bold,design:.rounded))
+                    .monospacedDigit().minimumScaleFactor(0.72).lineLimit(1).padding(4)
+            } else if total > 0 && p.mergedAt == nil {
+                Text(String(total)).font(.caption.bold())
+            } else {
+                Image(systemName:p.mergedAt == nil ? "arrow.triangle.branch" : "arrow.triangle.merge")
+            }
+        }.frame(width:44,height:44).foregroundStyle(tint)
+         .help(p.progress ?? p.summary)
+    }
+}
+
+private struct ActiveTime:View {
+    let start:Date?
+    let duration:TimeInterval?
+    var body:some View {
+        TimelineView(.periodic(from:.now,by:1)) { tick in
+            Text(TimingHistory.clock(start:start,duration:duration,now:tick.date))
+                .font(.system(size:11,weight:.semibold,design:.rounded)).monospacedDigit()
+                .foregroundStyle(.yellow).fixedSize()
+        }
+    }
+}
+
+private struct CheckDisclosure<Rows:View>:View {
+    let groups:CheckGroups
+    let rows:([Check])->Rows
+    @State private var completed = false
+    @State private var queued = false
+    var body:some View {
+        HStack {
+            if !groups.completed.isEmpty {
+                Button { completed.toggle() } label: {
+                    Label("\(groups.completed.count) afsluttet",systemImage:completed ? "chevron.up" : "chevron.down")
+                }.foregroundStyle(.mint)
+            }
+            Spacer()
+            if !groups.queued.isEmpty {
+                Button { queued.toggle() } label: {
+                    Label("\(groups.queued.count) i kø",systemImage:queued ? "chevron.up" : "chevron.down")
+                }.foregroundStyle(.secondary)
+            }
+        }.buttonStyle(.plain).font(.caption)
+        if completed { rows(groups.completed) }
+        if queued { rows(groups.queued) }
     }
 }

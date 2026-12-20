@@ -7,7 +7,7 @@ permissions:
   actions: read
 jobs:
   sign:
-    if: startsWith(github.event.head_commit.message, 'Release GitPulse 1.8.1 [publish]')
+    if: startsWith(github.event.head_commit.message, 'Release GitPulse 1.9 [publish]')
     runs-on: macos-15
     timeout-minutes: 8
     steps:
@@ -20,23 +20,23 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          run=$(bash .github/check-pr.sh "$(git rev-parse HEAD^2)" 1.8.1)
+          run=$(bash .github/check-pr.sh "$(git rev-parse HEAD^2)" 1.9)
           echo "PR run $run"
           gh run download "$run" -R "$GITHUB_REPOSITORY" -n candidate -D out
           test "$(cat out/tree.txt)" = "$(git rev-parse 'HEAD^{tree}')"
           gh release download -R "$GITHUB_REPOSITORY" -p 'GitPulse-*.zip' -D previous
           cd out
-          test "$(shasum -a 256 GitPulse-1.8.1.zip)" = "$(cat SHA256SUMS)"
+          test "$(shasum -a 256 GitPulse-1.9.zip)" = "$(cat SHA256SUMS)"
       - name: Sign release
         env:
           GITPULSE_P12: ${{ secrets.GITPULSE_P12 }}
           GITPULSE_P12_PASSWORD: ${{ secrets.GITPULSE_P12_PASSWORD }}
           GITPULSE_CERT_SHA256: ${{ vars.GITPULSE_CERT_SHA256 }}
-        run: bash sign.sh out/GitPulse-1.8.1.zip previous/GitPulse-*.zip
+        run: bash sign.sh out/GitPulse-1.9.zip previous/GitPulse-*.zip
       - uses: actions/upload-artifact@v4
         with:
           name: GitPulse-macOS
-          path: out/GitPulse-1.8.1.zip
+          path: out/GitPulse-1.9.zip
           if-no-files-found: error
           retention-days: 1
   publish:
@@ -53,16 +53,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          digest=$(sha256sum GitPulse-1.8.1.zip | cut -d' ' -f1)
-          gh release create v1.8.1 GitPulse-1.8.1.zip --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" --title "GitPulse 1.8.1" \
-            --notes "Retter Nøglering-fejl -25308 ved opstart og login. SHA-256: $digest"
-          gh release download v1.8.1 --repo "$GITHUB_REPOSITORY" --pattern GitPulse-1.8.1.zip --dir verified
-          echo "$digest  verified/GitPulse-1.8.1.zip" | sha256sum --check
+          digest=$(sha256sum GitPulse-1.9.zip | cut -d' ' -f1)
+          gh release create v1.9 GitPulse-1.9.zip --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "GitPulse 1.9" \
+            --notes "Statuslys øverst, PR-kort med fremdrift og anslået resttid, foldbare testgrupper og nye indstillinger. SHA-256: $digest"
+          gh release download v1.9 --repo "$GITHUB_REPOSITORY" --pattern GitPulse-1.9.zip --dir verified
+          echo "$digest  verified/GitPulse-1.9.zip" | sha256sum --check
           echo "SHA256 $digest"
           for attempt in 1 2 3 4; do
-            if gh api "repos/$GITHUB_REPOSITORY/releases/latest" | jq -e --arg hash "sha256:$digest" '.tag_name == "v1.8.1" and (.assets | any(.name == "GitPulse-1.8.1.zip" and .digest == $hash and .size > 0 and .size < 60000000))'; then
-              echo "GitPulse 1.8.1 update metadata verified"
+            if gh api "repos/$GITHUB_REPOSITORY/releases/latest" | jq -e --arg hash "sha256:$digest" '.tag_name == "v1.9" and (.assets | any(.name == "GitPulse-1.9.zip" and .digest == $hash and .size > 0 and .size < 60000000))'; then
+              echo "GitPulse 1.9 update metadata verified"
               exit 0
             fi
             sleep 5
@@ -76,11 +76,11 @@ jobs:
         working-directory: source
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 .github/retain-zips.py v1.8.1
+        run: python3 .github/retain-zips.py v1.9
       - name: Remove merged build branch only if unchanged
         working-directory: source
         run: |
-          ref=refs/heads/build/gitpulse-1.8.1
+          ref=refs/heads/build/gitpulse-1.9
           expected=$(git rev-parse HEAD^2)
           if [ "$(git ls-remote origin "$ref" | cut -f1)" = "$expected" ]; then
             git push --force-with-lease="$ref:$expected" origin ":$ref"

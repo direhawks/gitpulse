@@ -183,3 +183,19 @@ if ProcessInfo.processInfo.environment["GITPULSE_TEST_KEYCHAIN"] == "1" {
     precondition(removed == nil)
     print("Default Keychain write/read/delete OK")
 }
+
+func pulseTests() throws {
+    let checks:[Check] = try GitHub.decode(Data(#"[{"status":"COMPLETED","conclusion":"SUCCESS"},{"status":"IN_PROGRESS"},{"status":"QUEUED"},{"state":"FAILURE"},{"status":"COMPLETED","conclusion":"SKIPPED"}]"#.utf8))
+    let groups = CheckGroups(checks)
+    precondition(groups.running.count == 1 && groups.queued.count == 1)
+    precondition(groups.failed.count == 1 && groups.completed.count == 2)
+    let samples:[Check] = try GitHub.decode(Data(#"[{"name":"Build","conclusion":"SUCCESS","startedAt":"2026-01-01T00:00:00Z","completedAt":"2026-01-01T00:00:20Z"},{"name":"Build","conclusion":"SUCCESS","startedAt":"2026-01-01T00:00:00Z","completedAt":"2026-01-01T00:01:00Z"},{"name":"Build","conclusion":"SUCCESS","startedAt":"2026-01-01T00:00:00Z","completedAt":"2026-01-01T00:09:00Z"}]"#.utf8))
+    precondition(TimingHistory(Array(samples.prefix(2))).medians.isEmpty)
+    let length = TimingHistory(samples).medians["Build"]
+    precondition(length == 60)
+    let start = Date(timeIntervalSince1970:0)
+    precondition(TimingHistory.clock(start:start,duration:length,now:start.addingTimeInterval(10)) == "≈ 00:50 tilbage")
+    precondition(TimingHistory.clock(start:start,duration:length,now:start.addingTimeInterval(65)) == "01:05 gået")
+    print("Pulse groups and countdown OK")
+}
+try pulseTests()
