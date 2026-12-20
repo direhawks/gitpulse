@@ -25,12 +25,16 @@ jobs:
         run: |
           swiftc -frontend -parse *.swift Tests/Snapshot.swift
           bash -n build.sh
+          bash -n assemble.sh
           bash -n .github/check-pr.sh
           python3 Tests/retention.py
       - name: Kompilér regressionstest
         run: swiftc -swift-version 5 GitHub.swift Activity.swift Updates.swift Tests/main.swift -o "$RUNNER_TEMP/tests"
       - name: Login, PR, Actions og opdateringer
-        run: '"$RUNNER_TEMP/tests"'
+        run: |
+          export EXPECTED_SOURCE_SHA=$(python3 .github/source-digest.py)
+          "$RUNNER_TEMP/tests"
         env:
           GITPULSE_CI_READ_TOKEN: ${{ github.token }}
+          GITPULSE_PR_HEAD: ${{ github.event.pull_request.head.sha }}
           GITPULSE_PR: ${{ github.event.number }}

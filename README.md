@@ -17,7 +17,9 @@ Dansk menulinjeapp til macOS 13+ på Intel og Apple Silicon.
 
 ## Installation
 
-Brug den røde **Opdater**-knap fra version 1.2. Ved ny installation kan du [hente ZIP-filen](https://github.com/direhawks/gitpulse/releases/latest), pakke den ud og flytte GitPulse til Programmer. Fra 1.9 skal du først installere [1.10](https://github.com/direhawks/gitpulse/releases/tag/v1.10). 1.10 er sidste version med det gamle certifikat. Herefter kontrollerer GitPulse ZIP-filen mod udgivelsens tag, en godkendt kørsel af mac.yml på main og GitHubs SHA-256. Hvis kørslen er udløbet, kræves manuel installation. Appen er ikke notariseret af Apple. Du kan blive bedt om at godkende Nøglering igen ved overgangen.
+Fra 1.10.2 kan du vælge **Opdater** til 1.10.3. Ved ny installation hentes [installationspakken](https://github.com/direhawks/gitpulse/releases/latest). Pak den ud i Programmer. Appen er ikke notariseret af Apple.
+
+Derefter læser GitPulse `VERSION` fra `main`. Ved **Opdater** hentes kun programfiler fra det udgivne tag. GitPulse kontrollerer udgivelsens GitHub Actions-job og SHA-256, bygger på din Mac, tester og genstarter. Installér om nødvendigt Apples Command Line Tools én gang med `xcode-select --install`. Ved fejl i byg eller kontrol beholdes den nuværende app. Hvis udgivelsesjobbet er udløbet, kan du bygge manuelt fra tagget. macOS kan bede om adgang til Nøglering efter et skift.
 
 Fra 1.10.1 bruger GitPulse samme post direkte i Nøglering. Ved fejl -25308 beder GitPulse selv om adgang. Hvis Nøglering er låst, kan du låse den op og prøve igen. Ved næste login beder GitPulse om `offline_access` til automatisk fornyelse. Se status under **Indstillinger → Konto**. Ved en kortvarig afvisning uden fornyelsesnøgle kontrolleres login igen efter mindst 30 sekunder. Ved tilbagekaldt adgang kan du vælge **Forbind igen**. De to seneste opdateringspakker bevares sammen med hele versionshistorikken.
 
@@ -25,6 +27,6 @@ Opret en [OAuth-app](https://github.com/settings/applications/new) med repoets U
 
 ## Udvikling
 
-Kør `bash build.sh` på en Mac med Xcode for at teste og bygge en universel ZIP. Brug `PREVIEW=1 bash build.sh` for også at opdatere skærmbilledet i `docs/overview.png`.
+Kør `bash build.sh` på en Mac med Apples udviklerværktøjer. Appen bygges i `out/GitPulse.app`. Tilføj `PREVIEW=1` for lokale skærmbilleder.
 
-Hver PR til main tester regression og GitHub API, universel ZIP-opdatering og testsignering. Efter merge udgives den testede pakke kun, hvis alle tre checks er grønne og kildefilerne er uændrede.
+PR’er testes på Linux. 1.10.3 er sidste overgangsudgivelse med ét macOS-job og en ZIP. Senere udgivelser kontrollerer det testede kildetræ på Linux og opretter et tag og versionsnoter uden nye apppakker.

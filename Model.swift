@@ -430,7 +430,7 @@ enum Command {
         updateTask?.cancel()
         updateTask = Task {
             do {
-                let item:Release = try await api.get(Release.path+"/latest")
+                let item = try await Release.latest(api)
                 try Task.checkCancellation()
                 release = item.newer(than:version) ? item : nil
                 updateMessage = release == nil ? "Du har den nyeste version." : "Ny version: "+item.version
@@ -444,9 +444,10 @@ enum Command {
         let target = Bundle.main.bundleURL
         Task {
             do {
-                let data = try await update.download(api)
+                let files = try await update.sources(api)
+                note = "Bygger og tester GitPulse på din Mac…"
                 let backup = try await Task.detached {
-                    try Release.replace(data,version:update.version,target:target)
+                    try update.install(files,target:target)
                 }.value
                 do {
                     let config = NSWorkspace.OpenConfiguration()

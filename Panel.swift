@@ -70,7 +70,7 @@ struct Panel: View {
                         .alert("Opdater og genstart GitPulse?",isPresented:$askUpdate) {
                             Button("Annuller",role:.cancel) {}
                             Button("Opdater") { settings = false; m.install() }
-                        } message: { Text("Version "+release.version+" hentes fra direhawks/gitpulse.") }
+                        } message: { Text("Version "+release.version+" hentes fra direhawks/gitpulse og bygges på din Mac med Apples Command Line Tools.") }
                 }
                 if !m.account.isEmpty {
                     Button { m.refresh(reload:true) } label: { Image(systemName:"arrow.clockwise") }
