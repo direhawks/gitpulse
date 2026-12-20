@@ -219,7 +219,8 @@ extension GitHub {
                     page += 1
                 }
                 if !members.isEmpty { groups.append(RunnerGroup(repo:repo,members:members.sorted { $0.name < $1.name })) }
-            } catch {
+            } catch let failure as Reconnect { throw failure }
+            catch {
                 try Task.checkCancellation()
                 issues.append(repo+" · "+error.localizedDescription)
             }

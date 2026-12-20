@@ -110,3 +110,39 @@ let recent = try await GitHub.latestRuns { page in
 }
 precondition(recent.map(\.id) == [0]+Array(99...107))
 print("Skipped runs pagination passed")
+
+func sessionTests() async throws {
+    let old = try Credentials.stored(Data("legacy".utf8))
+    precondition(old.access == "legacy" && !old.renewalDue)
+    let grant:Grant = try GitHub.decode(Data(#"{"access_token":"new","refresh_token":"rotated","expires_in":60}"#.utf8))
+    let saved = try Credentials.stored(JSONEncoder().encode(grant.credentials!))
+    precondition(saved.refresh == "rotated" && saved.renewalDue)
+    let req = try GitHub.makeRequest("https://api.github.com/graphql",token:"example",method:"POST",body:["query":"query {}"])
+    func response(_ request:URLRequest,_ status:Int) -> (Data,URLResponse) {
+        (Data(#"{"login":"example"}"#.utf8),HTTPURLResponse(url:request.url!,statusCode:status,httpVersion:nil,headerFields:nil)!)
+    }
+    var paths = [String]()
+    _ = try await GitHub.perform(req,read:true,oauth:false) { request in
+        paths.append(request.url!.path)
+        return response(request,paths.count == 1 ? 401 : 200)
+    }
+    precondition(paths == ["/graphql","/user","/graphql"])
+    var count = 0
+    do {
+        _ = try await GitHub.perform(req,read:true,oauth:false) { request in
+            count += 1
+            return response(request,401)
+        }
+        fatalError()
+    } catch is Reconnect { precondition(count == 2) }
+    count = 0
+    do {
+        _ = try await GitHub.perform(req,read:false,oauth:false) { request in
+            count += 1
+            return response(request,401)
+        }
+        fatalError()
+    } catch is Unauthorized { precondition(count == 1) }
+    print("Session recovery and no write replay OK")
+}
+try await sessionTests()

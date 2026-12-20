@@ -33,7 +33,15 @@ struct Panel: View {
                         .buttonStyle(.plain).help("Indstillinger")
                 }
             }
-            if !m.error.isEmpty { Text(m.error).foregroundStyle(.red).textSelection(.enabled) }
+            if !m.error.isEmpty {
+                HStack {
+                    Text(m.error).foregroundStyle(.red).textSelection(.enabled)
+                    if m.needsLogin {
+                        Button("Forbind igen") { settings = false; tab = 0; m.reconnect() }
+                            .disabled(m.sending || m.busy)
+                    }
+                }
+            }
             if m.account.isEmpty { login }
             else if settings { preferences }
             else { dashboard }

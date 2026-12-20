@@ -23,6 +23,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - run: python3 Tests/retention.py
       - run: xcrun swiftc -swift-version 5 GitHub.swift Activity.swift Updates.swift Tests/main.swift -o "$RUNNER_TEMP/tests"
       - run: '"$RUNNER_TEMP/tests"'
         env:

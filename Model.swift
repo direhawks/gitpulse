@@ -57,6 +57,10 @@ enum Command {
     var pin: (Bool)->Void = { _ in }
     var indicator: (NSColor)->Void = { _ in }
     private var api:GitHub?
+    private var credentials:Credentials?
+    private var renewal:Task<Void,Never>?
+    private var retryAfter = Date.distantPast
+    @Published var needsLogin = false
     private var work:Task<Void,Never>?
     private var loginTask:Task<Void,Never>?
     private var timer:Task<Void,Never>?
@@ -85,7 +89,7 @@ enum Command {
     private var lastUpdate = Date.distantPast
 
 
-    var version:String { Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "1.7" }
+    var version:String { Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "1.8" }
 
     @Published var overview:[String] = []
     @Published var interval = [1,5,10,30,60,120].first { $0 == UserDefaults.standard.integer(forKey:"poll") } ?? 10 {
@@ -107,11 +111,45 @@ enum Command {
         do { if let token = try Vault.read() { connect(token) } }
         catch { self.error = error.localizedDescription }
     }
-    func connect(_ token:String) {
-        api = GitHub(token:token)
+    func connect(_ token:Credentials) {
+        credentials = token
+        api = GitHub(token:token.access)
+        needsLogin = false
+        retryAfter = .distantPast
         account = "…"
         refresh()
         schedule()
+    }
+    private func reconnectRequired() {
+        needsLogin = true
+        retryAfter = Date().addingTimeInterval(60)
+        error = Reconnect().localizedDescription
+    }
+    private func renewLogin() {
+        guard renewal == nil else { return }
+        guard let key = credentials?.refresh, valid else { reconnectRequired(); return }
+        renewal = Task {
+            defer { if !Task.isCancelled { renewal = nil } }
+            do {
+                let next = try await GitHub.renew(client,key)
+                try Task.checkCancellation()
+                credentials = next
+                api = GitHub(token:next.access)
+                try Vault.save(next)
+                retryAfter = .distantPast
+                needsLogin = false
+                error = ""
+                renewal = nil
+                refresh(reload:true)
+            } catch {
+                guard !Task.isCancelled else { return }
+                if error is Reconnect || error is Unauthorized { reconnectRequired() }
+                else {
+                    retryAfter = Date().addingTimeInterval(30)
+                    self.error = error.localizedDescription
+                }
+            }
+        }
     }
     private var minimumDelay:Int {
         // Keep headroom for repository lists, pagination and other clients.
@@ -164,6 +202,18 @@ enum Command {
     func logout() {
         guard !sending else { return }
         do { try Vault.remove() } catch { self.error = error.localizedDescription; return }
+        disconnect()
+    }
+    func reconnect() {
+        guard !sending, needsLogin else { return }
+        disconnect()
+        if valid { login() }
+    }
+    private func disconnect() {
+        renewal?.cancel()
+        renewal = nil
+        credentials = nil
+        needsLogin = false
         timer?.cancel()
         work?.cancel()
         updateTask?.cancel(); lastUpdate = .distantPast; release = nil; updateMessage = ""
@@ -191,7 +241,8 @@ enum Command {
         refresh()
     }
     func refresh(reload:Bool = false) {
-        guard let api, !busy, !sending else { return }
+        guard let api, !busy, !sending, renewal == nil, reload || Date() >= retryAfter else { return }
+        if credentials?.renewalDue == true { renewLogin(); return }
         checkUpdate(force:reload)
         busy = true
         work = Task {
@@ -218,7 +269,13 @@ enum Command {
                 guard !repo.isEmpty else { throw Problem("Ingen tilgængelige repositories.") }
                 let base = "/repos/"+repo
                 var open = pulls
-                do { open = try await api.pullBatch(overviewRepos); self.error = "" }
+                do {
+                    open = try await api.pullBatch(overviewRepos)
+                    try Task.checkCancellation()
+                    needsLogin = false
+                    self.error = ""
+                }
+                catch let failure as Reconnect { throw failure }
                 catch { try Task.checkCancellation(); self.error = error.localizedDescription }
                 try Task.checkCancellation()
 
@@ -257,10 +314,13 @@ enum Command {
                                 if !detailBusy && (reload || new.active || old?.updated_at != new.updated_at || old?.active == true) { loadRun(id) }
                             } else { selectRun(nil) }
                         }
-                    } catch { try Task.checkCancellation(); runIssue = error.localizedDescription }
+                    } catch let failure as Reconnect { throw failure }
+                    catch { try Task.checkCancellation(); runIssue = error.localizedDescription }
                 }
             } catch {
-                if !Task.isCancelled { self.error = error.localizedDescription }
+                guard !Task.isCancelled else { return }
+                if error is Reconnect { renewLogin() }
+                else { self.error = error.localizedDescription }
             }
         }
     }
