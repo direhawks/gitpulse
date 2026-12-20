@@ -49,7 +49,7 @@ shasum -a 256 "$zip"
 
 mv "$zip" out/
 if [[ "${PREVIEW:-0}" == 1 ]]; then
-  xcrun swiftc -swift-version 5 -parse-as-library -D SNAPSHOT *.swift Tests/Snapshot.swift -o "$tmp/preview"
+  xcrun swiftc -swift-version 5 -parse-as-library -target "$(uname -m)-apple-macos13.0" -D SNAPSHOT *.swift Tests/Snapshot.swift -o "$tmp/preview"
   "$tmp/preview" "$res/AppIcon.icns"
   base64 -i out/preview.png -b 3000 | sed 's/^/IMAGEPART:/'
 fi

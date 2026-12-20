@@ -23,6 +23,10 @@ import AppKit
     m.pulls = [first,second]
     precondition(first.id != second.id && Command.merge(second).target(m.repo) == second.source)
     precondition(Command.failed(1,second.source).target(m.repo) == second.source)
+    precondition(m.overviewRepos == m.repos)
+    m.overview = []
+    precondition(m.overviewRepos == [m.repo])
+    m.overview = m.repos
     let view = NSHostingView(rootView:Panel(m:m,expandedID:first.id))
     let size = view.fittingSize
     let win = NSWindow(contentRect:NSRect(origin:.zero,size:size),styleMask:.borderless,backing:.buffered,defer:false)

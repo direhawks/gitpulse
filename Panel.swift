@@ -63,7 +63,7 @@ struct Panel: View {
         .background(Color(red:0.135,green:0.14,blue:0.16))
         .preferredColorScheme(.dark).environment(\.colorScheme,.dark).tint(.mint)
         .onChange(of:m.repo) { _ in expanded = false; selectedPull = nil; selectedJob = nil }
-        .onChange(of:tab) { _ in selectedPull = nil; selectedJob = nil; m.selectRun(nil) }
+        .onChange(of:tab) { _ in selectedPull = nil; selectedJob = nil; m.selectRun(nil); m.changeTab(tab) }
     }
     @ViewBuilder var login: some View {
         Divider()
@@ -129,7 +129,7 @@ struct Panel: View {
                     }
                     Divider()
                     scopeMenu
-                    Text("Pulls og Actions følger altid repoet øverst.").font(.caption).foregroundStyle(.secondary)
+                    Text(m.interval == 1 ? "Ved tæt trafik tilpasses intervallet til GitHubs kapacitet." : "Pulls og Actions følger altid repoet øverst.").font(.caption).foregroundStyle(.secondary)
                 }
                 card("GitHub · "+m.account,"person.crop.circle") {
                     Toggle("Skrivebeskyttet tilstand",isOn:$m.readOnly).toggleStyle(.switch).controlSize(.small)
@@ -224,7 +224,7 @@ extension Panel {
                         }
                         if m.runners.count > 12 { Text("+\(m.runners.count-12)") }
                         Spacer()
-                        Text("\(active) aktive").foregroundStyle(.secondary)
+                        Text(active == 1 ? "1 aktiv" : "\(active) aktive").foregroundStyle(.secondary)
                         Image(systemName:expanded ? "chevron.down" : "chevron.right").font(.caption)
                     }.contentShape(Rectangle())
                 }.buttonStyle(.plain)

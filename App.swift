@@ -7,8 +7,7 @@ struct GitPulse {
         #if SNAPSHOT
         _ = NSApplication.shared
         try! snapshot()
-        return
-        #endif
+        #else
         if CommandLine.arguments.contains("--smoke-test") {
             precondition(Bundle.main.bundleIdentifier == "dk.direhawks.GitPulse")
             precondition(Bundle.main.url(forResource:"AppIcon",withExtension:"icns") != nil)
@@ -37,10 +36,11 @@ struct GitPulse {
         let delegate = AppDelegate()
         app.delegate = delegate
         withExtendedLifetime(delegate) { app.run() }
+        #endif
     }
 }
 
-@MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
+@MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: 32)
     private let pop = NSPopover()
     private let model = Model()
@@ -53,6 +53,7 @@ struct GitPulse {
     func applicationWillTerminate(_ notification:Notification) {
         if let outsideMonitor { NSEvent.removeMonitor(outsideMonitor) }
     }
+    func popoverDidClose(_ notification:Notification) { model.visible = false }
     func applicationDidFinishLaunching(_ notification: Notification) {
         let menu = NSMenu()
         let edit = NSMenu(title:"Rediger")
@@ -68,6 +69,7 @@ struct GitPulse {
         }
         item.button?.target = self
         item.button?.action = #selector(toggle)
+        pop.delegate = self
         pop.behavior = .transient
         model.pin = { [weak self] waiting in
             self?.pop.behavior = waiting ? .applicationDefined : .transient
@@ -83,6 +85,7 @@ struct GitPulse {
         NSApp.activate(ignoringOtherApps:true)
         pop.show(relativeTo:button.bounds,of:button,preferredEdge:.minY)
         pop.contentViewController?.view.window?.makeKey()
+        model.visible = true
         model.refresh()
     }
     func update(_ color:NSColor) {
