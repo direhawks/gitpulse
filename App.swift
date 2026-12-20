@@ -1,14 +1,25 @@
 import SwiftUI
 import AppKit
+import CoreText
 
 @main
 struct GitPulse {
     @MainActor static func main() {
         #if SNAPSHOT
+        let font:URL? = URL(fileURLWithPath:CommandLine.arguments[1]).deletingLastPathComponent().appendingPathComponent("Poppins-Bold.ttf")
+        #else
+        let font = Bundle.main.url(forResource:"Poppins-Bold",withExtension:"ttf")
+        #endif
+        if let url = font {
+            CTFontManagerRegisterFontsForURL(url as CFURL,.process,nil)
+        }
+        #if SNAPSHOT
+        precondition(NSFont(name:"Poppins-Bold",size:20) != nil)
         _ = NSApplication.shared
         try! snapshot()
         #else
         if CommandLine.arguments.contains("--smoke-test") {
+            precondition(font != nil && NSFont(name:"Poppins-Bold",size:20) != nil)
             precondition(Bundle.main.bundleIdentifier == "dk.direhawks.GitPulse")
             precondition(Bundle.main.url(forResource:"AppIcon",withExtension:"icns") != nil)
             _ = NSApplication.shared

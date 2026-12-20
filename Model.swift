@@ -85,7 +85,7 @@ enum Command {
     private var lastUpdate = Date.distantPast
 
 
-    var version:String { Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "1.5" }
+    var version:String { Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "1.6" }
 
     @Published var overview:[String] = []
     @Published var interval = [1,5,10,30,60,120].first { $0 == UserDefaults.standard.integer(forKey:"poll") } ?? 10 {

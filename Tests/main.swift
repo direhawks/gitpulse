@@ -60,6 +60,8 @@ func activityTests() throws {
         return try GitHub.decode(Data(json.utf8))
     }
     let success = try sample("SUCCESS"), pending = try sample("PENDING"), failure = try sample("FAILURE")
+    let mixed:[Check] = try GitHub.decode(Data(#"[{"status":"COMPLETED","conclusion":"FAILURE"},{"status":"IN_PROGRESS"},{"status":"QUEUED"},{"state":"PENDING"},{"state":"SUCCESS"},{"state":"ERROR"}]"#.utf8))
+    precondition(mixed.filter(\.finished).count == 3 && success.progress == nil)
     precondition(Pull.menu([]) == .idle)
     precondition(Pull.menu([success]) == .ready)
     precondition(Pull.menu([success,pending]) == .waiting)
