@@ -264,3 +264,20 @@ struct TimingHistory {
         return Check.elapsed(start:start,end:nil,active:true,now:now)+" gået"
     }
 }
+
+struct JobGroups {
+    var visible = [Job]()
+    var completed = [Job]()
+    var queued = [Job]()
+    init(_ jobs:[Job]) {
+        for job in jobs {
+            switch job.status {
+            case "in_progress": visible.append(job)
+            case "completed":
+                if ["success","skipped","neutral"].contains(job.conclusion ?? "") { completed.append(job) }
+                else { visible.append(job) }
+            default: queued.append(job)
+            }
+        }
+    }
+}

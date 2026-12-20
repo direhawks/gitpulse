@@ -18,9 +18,46 @@ struct Release:Decodable {
             throw Problem("Kontrolsummen passer ikke. Opdateringen er stoppet.")
         }
     }
+    // Bind the archive to the successful release workflow on main, independently
+    // of editable release metadata. Require the exact tag commit and digest.
+    struct Ref:Decodable {
+        struct Target:Decodable { let type,sha:String }
+        let object:Target
+    }
+    struct Builds:Decodable {
+        struct Build:Decodable {
+            let id:Int
+            let head_sha,event,path:String
+            let head_branch,conclusion:String?
+            func matches(_ sha:String) -> Bool {
+                head_sha == sha && event == "push" && head_branch == "main" &&
+                path == ".github/workflows/mac.yml" && conclusion == "success"
+            }
+        }
+        let workflow_runs:[Build]
+    }
+    func publication(_ jobs:[Job], digest:String) -> Bool {
+        jobs.contains { $0.conclusion == "success" && $0.name == "GitPulse "+tag_name+" "+digest }
+    }
+    func releaseBuild(_ api:GitHub) async throws -> Int {
+        let repo = "/repos/direhawks/gitpulse"
+        let ref:Ref = try await api.get(repo+"/git/ref/tags/"+tag_name)
+        let sha = ref.object.sha
+        guard ref.object.type == "commit", sha.range(of:"^[0-9a-f]{40}$",options:.regularExpression) != nil
+        else { throw Problem("Ugyldigt GitPulse-tag.") }
+        let builds:Builds = try await api.get(repo+"/actions/workflows/mac.yml/runs?event=push&branch=main&head_sha="+sha)
+        guard let build = builds.workflow_runs.first(where:{ $0.matches(sha) })
+        else { throw Problem("Udgivelsen er endnu ikke bekræftet af GitHub Actions. Prøv igen senere.") }
+        return build.id
+    }
     func download(_ api:GitHub) async throws -> Data {
-        guard let asset = zip, asset.size > 0, asset.size < 60_000_000, asset.digest != nil else {
+        guard let asset = zip, asset.size > 0, asset.size < 60_000_000, let digest = asset.digest else {
             throw Problem("Opdateringen mangler en gyldig fil eller kontrolsum.")
+        }
+        let build = try await releaseBuild(api)
+        let jobs = try await api.jobList("/repos/direhawks/gitpulse/actions/runs/"+String(build))
+        guard publication(jobs,digest:digest) else {
+            throw Problem("ZIP-filen matcher ikke den godkendte udgivelse i GitHub Actions.")
         }
         let path = "https://api.github.com"+Self.path+"/assets/"+String(asset.id)
         var req = try GitHub.makeRequest(path,token:api.token)
@@ -67,17 +104,6 @@ struct Release:Decodable {
               app.resolvingSymlinksInPath().path == stage.resolvingSymlinksInPath().appendingPathComponent("GitPulse.app").path
         else { throw Problem("Forkert app eller versionsnummer.") }
         try run("/usr/bin/codesign",["--verify","--strict","--deep",app.path])
-        if Bundle.main.bundleIdentifier == "dk.direhawks.GitPulse" {
-            guard let expected = Bundle.main.object(forInfoDictionaryKey:"GitPulseSigner") as? String,
-                  plist?["GitPulseSigner"] as? String == expected else {
-                throw Problem("Opdateringen har en anden signeringsidentitet.")
-            }
-            let prefix = stage.appendingPathComponent("leaf").path
-            try run("/usr/bin/codesign",["-d","--extract-certificates="+prefix,app.path])
-            let certificate = try Data(contentsOf:URL(fileURLWithPath:prefix+"0"))
-            let actual = SHA256.hash(data:certificate).map { String(format:"%02x",$0) }.joined()
-            guard actual == expected else { throw Problem("Signeringscertifikatet passer ikke.") }
-        }
         let backup = ".GitPulse-"+UUID().uuidString+".app"
         _ = try fm.replaceItemAt(target,withItemAt:app,backupItemName:backup,options:[.usingNewMetadataOnly,.withoutDeletingBackupItem])
         return parent.appendingPathComponent(backup)

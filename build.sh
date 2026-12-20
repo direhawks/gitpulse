@@ -18,8 +18,8 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <key>CFBundleExecutable</key><string>GitPulse</string>
 <key>CFBundleIdentifier</key><string>dk.direhawks.GitPulse</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>1.9</string>
-<key>CFBundleVersion</key><string>11</string>
+<key>CFBundleShortVersionString</key><string>1.10</string>
+<key>CFBundleVersion</key><string>12</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>LSUIElement</key><true/>
 <key>CFBundleIconFile</key><string>AppIcon</string>
@@ -65,4 +65,6 @@ if [[ "${PREVIEW:-0}" == 1 ]]; then
   mkdir -p docs
   mv out/preview.png docs/overview.png
   mv out/settings.png docs/settings.png
+  mv out/actions.png docs/actions.png
+  rm out/pulls.png
 fi

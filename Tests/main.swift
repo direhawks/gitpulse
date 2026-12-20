@@ -69,6 +69,10 @@ func activityTests() throws {
     let asset = Release.Asset(id:1,size:3,name:"GitPulse-1.10.zip",digest:"sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad")
     let release = Release(tag_name:"v1.10",assets:[asset])
     precondition(release.newer(than:"1.2") && !release.newer(than:"1.10"))
+    let build = Release.Builds.Build(id:5,head_sha:"abc",event:"push",path:".github/workflows/mac.yml",head_branch:"main",conclusion:"success")
+    precondition(build.matches("abc") && !build.matches("def"))
+    let job = Job(id:1,name:"GitPulse v1.10 "+asset.digest!,html_url:"",status:"completed",steps:nil,runner_name:nil,conclusion:"success",started_at:nil,completed_at:nil)
+    precondition(release.publication([job],digest:asset.digest!) && !release.publication([job],digest:"sha256:wrong"))
     try Release.verify(Data("abc".utf8),asset:asset)
     do { try Release.verify(Data("xyz".utf8),asset:asset); fatalError() } catch is Problem {}
     print("PR signals and update checks passed")
@@ -89,7 +93,8 @@ if let token = ProcessInfo.processInfo.environment["GITPULSE_CI_READ_TOKEN"] {
     if let latest = workflows.workflow_runs.first {
         _ = try await client.jobList("/repos/"+project+"/actions/runs/"+String(latest.id))
     }
-    let _:Release = try await client.get(Release.path+"/latest")
+    let latest:Release = try await client.get(Release.path+"/latest")
+    _ = try await latest.releaseBuild(client)
     print("GitHub read-only API checks passed")
 }
 let startTime = Date(timeIntervalSince1970:0)
