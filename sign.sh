@@ -36,13 +36,12 @@ hash=$(shasum -a 256 "$tmp/cert.der" | cut -d' ' -f1)
 test "$hash" = "$GITPULSE_CERT_SHA256" || { echo "Wrong signing certificate"; exit 1; }
 identity=$(shasum -a 1 "$tmp/cert.der" | cut -d' ' -f1)
 identity=$(printf "%s" "$identity" | tr a-f A-F)
-security find-identity -p codesigning "$kc"
 /usr/libexec/PlistBuddy -c "Add :GitPulseSigner string $hash" "$app/Contents/Info.plist"
 req="identifier \"dk.direhawks.GitPulse\" and certificate leaf = H\"$identity\""
 echo "Sign package"
 codesign --force --keychain "$kc" --sign "$identity" --timestamp=none --options runtime -r="designated => $req" "$app"
 codesign --verify --strict -R="$req" "$app"
-codesign -d --extract-certificates "$tmp/leaf" "$app"
+codesign -d --extract-certificates="$tmp/leaf" "$app"
 cmp "$tmp/leaf0" "$tmp/cert.der"
 ditto -c -k --keepParent --norsrc "$app" "$tmp/release.zip"
 mv "$tmp/release.zip" "$zip"

@@ -73,7 +73,7 @@ struct Release:Decodable {
                 throw Problem("Opdateringen har en anden signeringsidentitet.")
             }
             let prefix = stage.appendingPathComponent("leaf").path
-            try run("/usr/bin/codesign",["-d","--extract-certificates",prefix,app.path])
+            try run("/usr/bin/codesign",["-d","--extract-certificates="+prefix,app.path])
             let certificate = try Data(contentsOf:URL(fileURLWithPath:prefix+"0"))
             let actual = SHA256.hash(data:certificate).map { String(format:"%02x",$0) }.joined()
             guard actual == expected else { throw Problem("Signeringscertifikatet passer ikke.") }
