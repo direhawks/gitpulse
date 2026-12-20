@@ -1,4 +1,4 @@
-# GitPulse 1.6
+# GitPulse 1.7
 
 Dansk menulinjeapp til macOS 13+ på Intel og Apple Silicon.
 
@@ -20,3 +20,5 @@ Opret en [OAuth-app](https://github.com/settings/applications/new) med repoets U
 ## Udvikling
 
 Kør `bash build.sh` på en Mac med Xcode for at teste og bygge en universel ZIP. Brug `PREVIEW=1 bash build.sh` for også at opdatere skærmbilledet i `docs/overview.png`.
+
+Hver PR til main tester regression og GitHub API, universel ZIP-opdatering og testsignering. Efter merge signeres den testede pakke kun, hvis alle tre checks er grønne og kildefilerne er uændrede.
