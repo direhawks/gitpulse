@@ -23,6 +23,7 @@ enum Vault {
         guard let vault = proxy as? VaultProtocol else { throw Problem("Ingen forbindelse til Nøglering.") }
         vault.execute(operation,value:value) { result,bytes in status = result; data = bytes }
         if status == errSecItemNotFound && (operation == "read" || operation == "remove") { return nil }
+        if operation == "probe", let data { print("Vault test phase",String(decoding:data,as:UTF8.self)) }
         guard status == errSecSuccess else { throw Problem("Nøglering kunne ikke tilgås (\(status)).") }
         return data
     }

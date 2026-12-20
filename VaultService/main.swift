@@ -36,15 +36,31 @@ final class Service:NSObject, NSXPCListenerDelegate, VaultProtocol {
             reply(status,nil)
         case "remove": reply(SecItemDelete(query as CFDictionary),nil)
         case "probe":
+            // The test runner's login keychain may be locked. Keep the probe isolated.
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            do { try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:false) }
+            catch { reply(errSecIO,nil); return }
+            defer { try? FileManager.default.removeItem(at:folder) }
+            let password = UUID().uuidString
+            var temporary:SecKeychain?
+            let created = SecKeychainCreate(folder.appendingPathComponent("probe.keychain").path,
+                UInt32(password.utf8.count),password,false,nil,&temporary)
+            guard created == errSecSuccess, let temporary else { reply(created,nil); return }
+            defer { SecKeychainDelete(temporary) }
             let sample = Data(UUID().uuidString.utf8)
             attributes[key] = sample
+            attributes[kSecUseKeychain as String] = temporary
+            attributes[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
             let result = SecItemAdd(attributes as CFDictionary,nil)
-            guard result == errSecSuccess else { reply(result,nil); return }
+            guard result == errSecSuccess else { reply(result,Data("add".utf8)); return }
             attributes = query
+            attributes[kSecMatchSearchList as String] = [temporary]
             attributes[kSecReturnData as String] = true
             let status = SecItemCopyMatching(attributes as CFDictionary,&item)
-            let removed = SecItemDelete(query as CFDictionary)
-            reply(status == errSecSuccess && item as? Data == sample ? removed : errSecInternalComponent,nil)
+            guard status == errSecSuccess, item as? Data == sample else {
+                reply(status == errSecSuccess ? errSecInternalComponent : status,Data("read".utf8)); return
+            }
+            reply(errSecSuccess,nil)
         default: reply(errSecParam,nil)
         }
     }
