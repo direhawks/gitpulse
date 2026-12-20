@@ -133,16 +133,16 @@ struct Panel: View {
             }
         }.padding(3).background(dark,in:RoundedRectangle(cornerRadius:9))
     }
-    func card<C:View>(@ViewBuilder content:()->C) -> some View {
-        VStack(alignment:.leading,spacing:10,content:content)
+    func card<C:View>(spacing:CGFloat = 10,@ViewBuilder content:()->C) -> some View {
+        VStack(alignment:.leading,spacing:spacing,content:content)
             .frame(maxWidth:.infinity,alignment:.leading).padding(13)
             .background(.white.opacity(0.038),in:RoundedRectangle(cornerRadius:11))
             .overlay(RoundedRectangle(cornerRadius:11).stroke(.white.opacity(0.07)))
     }
     var overviewPreferences:some View {
         let intervals = Model.intervals
-        return VStack(alignment:.leading,spacing:12) {
-            card {
+        return VStack(alignment:.leading,spacing:9) {
+            card(spacing:7) {
                 HStack {
                     Text("Opdateringsinterval").bold()
                     Spacer()
@@ -152,14 +152,18 @@ struct Panel: View {
                     get:{ intervals.firstIndex(of:m.interval) ?? 2 },
                     set:{ m.interval = intervals[$0] }),accent:true)
             }
-            card {
+            card(spacing:7) {
                 HStack {
                     Text("Repos i Oversigt").bold()
                     Spacer()
                     Text("\(m.overviewRepos.count) valgte").font(.caption).foregroundStyle(.secondary)
                 }
-                Toggle("Følg valgt repo",isOn:Binding(get:{ m.overview.isEmpty },
-                    set:{ m.choose($0 ? [] : [m.repo]) })).toggleStyle(.switch).controlSize(.small)
+                HStack {
+                    Text("Følg valgt repo")
+                    Spacer()
+                    Toggle("Følg valgt repo",isOn:Binding(get:{ m.overview.isEmpty },
+                    set:{ m.choose($0 ? [] : [m.repo]) })).labelsHidden().toggleStyle(.switch).controlSize(.small)
+                }
                 ForEach(m.repos,id:\.self) { name in
                     Divider()
                     let selected = m.overviewRepos.contains(name)
