@@ -51,7 +51,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: overview
-          path: docs/overview.png
+          path: |
+            docs/overview.png
+            docs/settings.png
           retention-days: 1
           if-no-files-found: error
   signing:

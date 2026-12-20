@@ -5,14 +5,16 @@ struct Panel: View {
     @ObservedObject var m: Model
     @State private var tab = 0
     @State private var settings = false
+    @State private var preferenceTab = 0
     let tabs = ["Oversigt","Pulls","Actions"]
     @State private var selectedPull:String?
     @State private var selectedJob:Int?
     @State private var askUpdate = false
     private let mint = Color(red:0.39,green:0.84,blue:0.65)
     private let dark = Color(red:0.09,green:0.095,blue:0.11)
-    init(m:Model, expandedID:String? = nil) {
+    init(m:Model, expandedID:String? = nil, showSettings:Bool = false) {
         self.m = m
+        _settings = State(initialValue:showSettings)
         _selectedPull = State(initialValue:expandedID)
     }
     var body: some View {
@@ -21,7 +23,8 @@ struct Panel: View {
                 Image(nsImage:NSApp.applicationIconImage).resizable().frame(width:40,height:40)
                 Text("GitPulse").font(.custom("Poppins-Bold",fixedSize:20))
                 Spacer()
-                if !m.repos.isEmpty {
+                if settings { Text("Indstillinger").foregroundStyle(.secondary) }
+                else if !m.repos.isEmpty {
                     Menu {
                         ForEach(m.repos,id:\.self) { name in Button(name) { m.select(name) } }
                     } label: {
@@ -109,52 +112,108 @@ struct Panel: View {
             Divider()
             ForEach(m.repos,id:\.self) { name in
                 Toggle(name,isOn:Binding(get:{ m.overviewRepos.contains(name) },set:{ yes in
-                    var names = m.overviewRepos
-                    if yes { names.append(name) } else { names.removeAll { $0 == name } }
-                    m.choose(names)
+                    if yes != m.overviewRepos.contains(name) { m.choose(Model.toggled(name,in:m.overviewRepos)) }
                 }))
             }
         } label: {
             Label(m.overview.isEmpty ? "Oversigt · valgt repo" : "Oversigt · "+String(m.overview.count)+" valgte",systemImage:"square.stack")
         }.disabled(m.sending).help(m.overviewRepos.joined(separator:", "))
     }
-    func card<C:View>(_ title:String,_ icon:String,@ViewBuilder content:()->C) -> some View {
-        VStack(alignment:.leading,spacing:10) {
-            Label(title,systemImage:icon).font(.headline).foregroundStyle(mint)
-            content()
-        }.frame(maxWidth:.infinity,alignment:.leading).padding(13)
-        .background(.white.opacity(0.038),in:RoundedRectangle(cornerRadius:11))
-        .overlay(RoundedRectangle(cornerRadius:11).stroke(.white.opacity(0.07)))
+    func segments(_ names:[String], selection:Binding<Int>, accent:Bool = false) -> some View {
+        HStack(spacing:2) {
+            ForEach(names.indices,id:\.self) { i in
+                let active = selection.wrappedValue == i
+                Button { selection.wrappedValue = i } label: {
+                    Text(names[i]).font(.system(size:12,weight:.medium))
+                        .frame(maxWidth:.infinity).padding(.vertical,6)
+                        .contentShape(Rectangle())
+                        .foregroundStyle(active ? (accent ? mint : Color.white) : .white.opacity(0.65))
+                        .background(active ? (accent ? mint : Color.white).opacity(0.19) : .clear,in:RoundedRectangle(cornerRadius:7))
+                }.buttonStyle(.plain).accessibilityAddTraits(active ? .isSelected : [])
+            }
+        }.padding(3).background(dark,in:RoundedRectangle(cornerRadius:9))
+    }
+    func card<C:View>(@ViewBuilder content:()->C) -> some View {
+        VStack(alignment:.leading,spacing:10,content:content)
+            .frame(maxWidth:.infinity,alignment:.leading).padding(13)
+            .background(.white.opacity(0.038),in:RoundedRectangle(cornerRadius:11))
+            .overlay(RoundedRectangle(cornerRadius:11).stroke(.white.opacity(0.07)))
+    }
+    var overviewPreferences:some View {
+        let intervals = Model.intervals
+        return VStack(alignment:.leading,spacing:12) {
+            card {
+                HStack {
+                    Text("Opdateringsinterval").bold()
+                    Spacer()
+                    Text("\(m.interval) sek.").bold().foregroundStyle(mint)
+                }
+                segments(intervals.map { "\($0) s" },selection:Binding(
+                    get:{ intervals.firstIndex(of:m.interval) ?? 2 },
+                    set:{ m.interval = intervals[$0] }),accent:true)
+            }
+            card {
+                HStack {
+                    Text("Repos i Oversigt").bold()
+                    Spacer()
+                    Text("\(m.overviewRepos.count) valgte").font(.caption).foregroundStyle(.secondary)
+                }
+                Toggle("Følg valgt repo",isOn:Binding(get:{ m.overview.isEmpty },
+                    set:{ m.choose($0 ? [] : [m.repo]) })).toggleStyle(.switch).controlSize(.small)
+                ForEach(m.repos,id:\.self) { name in
+                    Divider()
+                    let selected = m.overviewRepos.contains(name)
+                    Button {
+                        m.choose(Model.toggled(name,in:m.overviewRepos))
+                    } label: {
+                        HStack(spacing:9) {
+                            Circle().fill(m.repoColor(name)).frame(width:9,height:9)
+                            Text(m.repoLabel(name)).lineLimit(1).truncationMode(.middle)
+                            Spacer()
+                            Image(systemName:selected ? "checkmark.square.fill" : "square")
+                                .font(.system(size:16)).foregroundStyle(selected ? mint : Color.secondary)
+                        }.frame(minHeight:18).contentShape(Rectangle())
+                    }.buttonStyle(.plain).help(name).accessibilityValue(selected ? "Valgt" : "Ikke valgt")
+                }
+            }.disabled(m.sending || m.repo.isEmpty)
+            Text("Pulls og Actions følger altid repoet øverst i appen.").font(.caption).foregroundStyle(.secondary)
+            if m.interval == 1 { Text("Ved tæt trafik tilpasses intervallet til GitHubs kapacitet.").font(.caption).foregroundStyle(.secondary) }
+        }
     }
     var preferences:some View {
-        ScrollView {
-            VStack(spacing:12) {
-                card("Visning og opdatering","slider.horizontal.3") {
-                    HStack {
-                        Text("Hent nye data hvert")
-                        Spacer()
-                        Picker("Interval",selection:$m.interval) {
-                            ForEach([1,5,10,30,60,120],id:\.self) { n in Text("\(n) sek.").tag(n) }
-                        }.labelsHidden().frame(width:105)
+        VStack(spacing:12) {
+            segments(["Oversigt","Konto","Opdateringer"],selection:$preferenceTab)
+            ScrollView {
+                VStack(spacing:12) {
+                    if preferenceTab == 0 { overviewPreferences }
+                    else if preferenceTab == 1 {
+                        card {
+                            HStack {
+                                Text(String(m.account.prefix(1)).uppercased()).bold().foregroundStyle(mint)
+                                    .frame(width:34,height:34).background(mint.opacity(0.13),in:Circle())
+                                VStack(alignment:.leading) {
+                                    Text(m.account).bold()
+                                    Text(m.needsLogin ? "Forbind igen" : "GitHub-konto").font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                Link("Administrer adgang",destination:URL(string:"https://github.com/settings/applications")!)
+                            }
+                            Divider()
+                            Toggle("Skrivebeskyttelse",isOn:$m.readOnly).toggleStyle(.switch).controlSize(.small)
+                            Text("Deaktiverer merge og genkørsel i GitPulse.").font(.caption).foregroundStyle(.secondary)
+                            if !m.runnerError.isEmpty { Text(m.runnerError).font(.caption) }
+                            Divider()
+                            Button("Log ud") { m.logout(); settings = false; tab = 0 }.foregroundStyle(.red).disabled(m.sending)
+                        }
+                    } else {
+                        card {
+                            Label("GitPulse "+m.version,systemImage:"arrow.down.circle").font(.headline).foregroundStyle(mint)
+                            if !m.updateMessage.isEmpty { Text(m.updateMessage).foregroundStyle(.secondary) }
+                            Button("Søg efter opdateringer") { m.checkUpdate(force:true) }
+                        }
                     }
-                    Divider()
-                    scopeMenu
-                    Text(m.interval == 1 ? "Ved tæt trafik tilpasses intervallet til GitHubs kapacitet." : "Pulls og Actions følger altid repoet øverst.").font(.caption).foregroundStyle(.secondary)
-                }
-                card("GitHub · "+m.account,"person.crop.circle") {
-                    Toggle("Skrivebeskyttet tilstand",isOn:$m.readOnly).toggleStyle(.switch).controlSize(.small)
-                    if !m.runnerError.isEmpty { Text(m.runnerError).font(.caption) }
-                    HStack {
-                        Link("Administrer adgang",destination:URL(string:"https://github.com/settings/applications")!)
-                        Spacer()
-                        Button("Log ud") { m.logout(); settings = false; tab = 0 }.disabled(m.sending)
-                    }
-                }
-                card("GitPulse "+m.version,"arrow.down.circle") {
-                    Text(m.updateMessage).font(.callout).foregroundStyle(.secondary)
-                    Button("Søg efter opdateringer") { m.checkUpdate(force:true) }
-                }
-            }.padding(.trailing,16)
+                }.padding(.trailing,14)
+            }.id(preferenceTab)
         }.frame(height:385)
     }
     func label(_ s:String) -> String {
@@ -180,17 +239,7 @@ struct Panel: View {
 extension Panel {
     var dashboard:some View {
         VStack(spacing:10) {
-            HStack(spacing:2) {
-                ForEach(tabs.indices,id:\.self) { i in
-                    Button { tab = i } label: {
-                        Text(tabs[i]).font(.system(size:12,weight:.medium))
-                            .frame(maxWidth:.infinity).padding(.vertical,6)
-                            .contentShape(Rectangle())
-                            .foregroundStyle(tab == i ? Color.white : .white.opacity(0.65))
-                            .background(tab == i ? Color.white.opacity(0.19) : .clear,in:RoundedRectangle(cornerRadius:7))
-                    }.buttonStyle(.plain)
-                }
-            }.padding(3).background(dark,in:RoundedRectangle(cornerRadius:9))
+            segments(tabs,selection:$tab)
             if !m.note.isEmpty {
                 HStack { Text(m.note).font(.callout); Spacer(); Button("OK") { m.note = "" } }
             }
@@ -218,7 +267,7 @@ extension Panel {
             .foregroundStyle(.secondary).padding(.top,5)
     }
     @ViewBuilder var fleet:some View {
-        if !m.groups.isEmpty { RunnerBoard(groups:m.groups) }
+        if !m.groups.isEmpty { RunnerBoard(groups:m.groups,repoColor:m.repoColor) }
     }
     @ViewBuilder var pullList:some View {
         let open = tab == 0
@@ -399,13 +448,13 @@ private struct ClockBadge:View {
 
 struct RunnerBoard:View {
     let groups:[RunnerGroup]
-    let colors:[Color] = [.mint,.purple,.blue,.orange,.pink,.cyan]
+    let repoColor:(String)->Color
     func title(_ index:Int) -> String {
         let group = groups[index]
         return groups.filter { $0.name.lowercased() == group.name.lowercased() }.count > 1 ? group.repo : group.name
     }
     func tag(_ index:Int) -> some View {
-        Text(title(index)).font(.system(size:12,weight:.semibold)).foregroundStyle(colors[index%colors.count])
+        Text(title(index)).font(.system(size:12,weight:.semibold)).foregroundStyle(repoColor(groups[index].repo))
             .fixedSize(horizontal:false,vertical:true).help(groups[index].repo)
     }
     func runner(_ r:Runner) -> some View {

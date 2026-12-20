@@ -89,10 +89,22 @@ enum Command {
     private var lastUpdate = Date.distantPast
 
 
-    var version:String { Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "1.8.1" }
+    var version:String { Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "1.9" }
 
     @Published var overview:[String] = []
-    @Published var interval = [1,5,10,30,60,120].first { $0 == UserDefaults.standard.integer(forKey:"poll") } ?? 10 {
+    static let intervals = [1,5,10,30,60,120]
+    static func toggled(_ name:String,in names:[String]) -> [String] {
+        names.contains(name) ? names.filter { $0 != name } : names + [name]
+    }
+    func repoLabel(_ name:String) -> String {
+        let short = name.split(separator:"/").last
+        return repos.filter { $0.split(separator:"/").last == short }.count > 1 ? name : String(short ?? "")
+    }
+    func repoColor(_ name:String) -> Color {
+        let colors:[Color] = [.mint,.purple,.pink,.blue,.orange,.cyan]
+        return colors[(repos.firstIndex(of:name) ?? 0) % colors.count]
+    }
+    @Published var interval = Model.intervals.first { $0 == UserDefaults.standard.integer(forKey:"poll") } ?? 10 {
         didSet { UserDefaults.standard.set(interval,forKey:"poll"); schedule() }
     }
     var overviewRepos:[String] { overview.isEmpty ? [repo] : overview }

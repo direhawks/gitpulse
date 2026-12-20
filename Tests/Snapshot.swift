@@ -46,6 +46,11 @@ import AppKit
     }
     m.groups.remove(at:1)
     try render(Panel(m:m),"preview")
+    precondition(Model.toggled(m.repo,in:m.repos) == [m.repos[1]])
+    precondition(Model.toggled(m.repo,in:[m.repo]).isEmpty)
+    m.repos += ["direhawks/renderbox","direhawks/ecopulse"]
+    m.overview = Array(m.repos.prefix(3))
+    try render(Panel(m:m,showSettings:true),"settings")
     print("Repository routing and preview OK")
 }
 
