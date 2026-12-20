@@ -228,3 +228,39 @@ extension GitHub {
         return (groups,issues.joined(separator:"\n"))
     }
 }
+
+struct CheckGroups {
+    let running, queued, completed, failed:[Check]
+    init(_ checks:[Check]) {
+        running = checks.filter { !$0.finished && $0.running }
+        queued = checks.filter { !$0.finished && !$0.running }
+        completed = checks.filter { $0.finished && $0.passed }
+        failed = checks.filter { $0.finished && !$0.passed }
+    }
+}
+
+struct TimingHistory {
+    let medians:[String:TimeInterval]
+    init(_ checks:[Check]) {
+        let durations = Dictionary(grouping:checks,by: \.title)
+        medians = durations.compactMapValues { group -> TimeInterval? in
+            let times = group.compactMap { check -> TimeInterval? in
+                guard check.result == "SUCCESS", let start = check.startedAt,
+                      let end = check.completedAt, end > start else { return nil }
+                return end.timeIntervalSince(start)
+            }.sorted()
+            guard times.count >= 3 else { return nil }
+            return (times[(times.count-1)/2] + times[times.count/2])/2
+        }
+    }
+    static func clock(start:Date?, duration:TimeInterval?, now:Date) -> String {
+        guard let start else { return "Kører" }
+        if let duration {
+            let finish = start.addingTimeInterval(duration)
+            if finish > now {
+                return "≈ "+Check.elapsed(start:now,end:finish,active:false,now:now)+" tilbage"
+            }
+        }
+        return Check.elapsed(start:start,end:nil,active:true,now:now)+" gået"
+    }
+}

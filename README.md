@@ -6,10 +6,10 @@ Dansk menulinjeapp til macOS 13+ på Intel og Apple Silicon.
 
 *Mac-visning med eksempeldata.*
 
-- **Oversigt** viser åbne PR’er med antal afsluttede checks ud af det samlede antal. Klik på en PR for at se resultater og tider. Vælg flere repos i Oversigt eller under tandhjulet. Vælg **Følg valgt repo** for at vende tilbage til ét. Menulinjens farve følger de viste PR’er.
-- **Runners** viser navne for hvert valgt repo med egne runners. Hver runner har sin egen linje med status. Hold musen over et forkortet navn for at se hele navnet.
+- **Oversigt** viser åbne PR’er med antal afsluttede checks ud af det samlede antal. Klik på et kort for at se aktive tests og fejl. Afsluttede tests og køen kan foldes ud. Vælg flere repos i Oversigt eller under tandhjulet. Vælg **Følg valgt repo** for at vende tilbage til ét. Menulinjens farve følger de viste PR’er.
+- **Runners** viser navne for hvert valgt repo med egne runners. Øverst i Oversigt er der ét lys pr. runner. Hold musen over lyset for at se navnet, eller klik for at åbne hele listen.
 - **Pulls** og **Actions** viser de seneste ti fletninger og kørsler for repoet øverst. GitPulse husker valgene pr. konto. Kørsler med status `skipped` tæller ikke med.
-- **Indstillinger** har fanerne Oversigt, Konto og Opdateringer. Her vælger du skrivebeskyttelse og opdatering hver 1, 5, 10, 30, 60 eller 120 sekunder. Ved flere samtidige forespørgsler kan intervallet blive længere. Testtider tæller lokalt hvert sekund, når GitHub leverer starttid.
+- **Indstillinger** har fanerne Oversigt, Konto og Opdateringer. Her vælger du skrivebeskyttelse og opdatering hver 1, 5, 10, 30, 60 eller 120 sekunder. Ved flere samtidige forespørgsler kan intervallet blive længere. Anslået resttid bygger på mindst tre vellykkede kørsler af samme test i repoets ti senest flettede PR’er. Ellers vises forløbet tid, hvis starttiden kendes.
 
 ![GitPulse-indstillinger](docs/settings.png)
 

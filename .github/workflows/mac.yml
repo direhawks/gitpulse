@@ -56,7 +56,7 @@ jobs:
           digest=$(sha256sum GitPulse-1.9.zip | cut -d' ' -f1)
           gh release create v1.9 GitPulse-1.9.zip --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" --title "GitPulse 1.9" \
-            --notes "Nye indstillinger med faner, direkte repovalg og seks opdateringsintervaller. SHA-256: $digest"
+            --notes "Statuslys øverst, PR-kort med fremdrift og anslået resttid, foldbare testgrupper og nye indstillinger. SHA-256: $digest"
           gh release download v1.9 --repo "$GITHUB_REPOSITORY" --pattern GitPulse-1.9.zip --dir verified
           echo "$digest  verified/GitPulse-1.9.zip" | sha256sum --check
           echo "SHA256 $digest"

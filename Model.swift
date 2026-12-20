@@ -48,6 +48,17 @@ enum Command {
     @Published var groups:[RunnerGroup] = []
     @Published var runnerError = ""
     @Published var pulls:[Pull] = []
+    @Published var timings:[String:TimingHistory] = [:]
+    private var sampledAt:[String:Date] = [:]
+    func loadTimings(for pull:Pull) async {
+        let source = pull.source
+        guard let api, pull.mergedAt == nil, pull.checks.contains(where: { $0.running }),
+              Date().timeIntervalSince(sampledAt[source] ?? .distantPast) > 300 else { return }
+        let history = try? await api.pullList(source,merged:true)
+        guard !Task.isCancelled, self.api?.token == api.token else { return }
+        sampledAt[source] = Date()
+        if let history { timings[source] = TimingHistory(history.flatMap(\.checks)) }
+    }
     @Published var merged:[Pull] = []
     @Published var runs:[Run] = []
     @Published var jobs:[Job] = []
@@ -235,6 +246,7 @@ enum Command {
         timer?.cancel()
         work?.cancel()
         updateTask?.cancel(); lastUpdate = .distantPast; release = nil; updateMessage = ""
+        timings = [:]; sampledAt = [:]
         api = nil
         account = ""
         overview = []
