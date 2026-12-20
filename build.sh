@@ -54,7 +54,3 @@ if [[ "${PREVIEW:-0}" == 1 ]]; then
   mkdir -p docs
   mv out/preview.png docs/overview.png
 fi
-if [[ -f out/options.png ]]; then
-  base64 -i out/options.png -b 3000 | sed 's/^/OPTIONS:/'
-  base64 -i docs/overview.png -b 3000 | sed 's/^/PREVIEW:/'
-fi
