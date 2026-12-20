@@ -1,5 +1,7 @@
 import Foundation
+#if os(macOS)
 import CryptoKit
+#endif
 
 struct Release:Decodable {
     struct Asset:Decodable { let id,size:Int; let name:String; let digest:String? }
@@ -12,12 +14,14 @@ struct Release:Decodable {
         version.compare(current,options:.numeric) == .orderedDescending && zip != nil
     }
     static let path = "/repos/direhawks/gitpulse/releases"
+    #if os(macOS)
     static func verify(_ data:Data, asset:Asset) throws {
         let digest = "sha256:"+SHA256.hash(data:data).map { String(format:"%02x",$0) }.joined()
         guard data.count == asset.size, digest == asset.digest else {
             throw Problem("Kontrolsummen passer ikke. Opdateringen er stoppet.")
         }
     }
+    #endif
     // Bind the archive to the successful release workflow on main, independently
     // of editable release metadata. Require the exact tag commit and digest.
     struct Ref:Decodable {
@@ -50,6 +54,7 @@ struct Release:Decodable {
         else { throw Problem("Udgivelsen er endnu ikke bekræftet af GitHub Actions. Prøv igen senere.") }
         return build.id
     }
+    #if os(macOS)
     func download(_ api:GitHub) async throws -> Data {
         guard let asset = zip, asset.size > 0, asset.size < 60_000_000, let digest = asset.digest else {
             throw Problem("Opdateringen mangler en gyldig fil eller kontrolsum.")
@@ -108,4 +113,5 @@ struct Release:Decodable {
         _ = try fm.replaceItemAt(target,withItemAt:app,backupItemName:backup,options:[.usingNewMetadataOnly,.withoutDeletingBackupItem])
         return parent.appendingPathComponent(backup)
     }
+    #endif
 }

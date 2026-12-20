@@ -1,5 +1,9 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
+#if os(macOS)
 if CommandLine.arguments.count == 4 {
     let a = CommandLine.arguments
     let backup = try Release.replace(Data(contentsOf:URL(fileURLWithPath:a[1])),version:a[2],target:URL(fileURLWithPath:a[3]))
@@ -8,6 +12,7 @@ if CommandLine.arguments.count == 4 {
     exit(0)
 }
 
+#endif
 func selfTest() throws {
     let empty: Fleet = try GitHub.decode(Data(#"{"runners":[]}"#.utf8))
     precondition(empty.runners.isEmpty)
@@ -73,8 +78,10 @@ func activityTests() throws {
     precondition(build.matches("abc") && !build.matches("def"))
     let job = Job(id:1,name:"GitPulse v1.10 "+asset.digest!,html_url:"",status:"completed",steps:nil,runner_name:nil,conclusion:"success",started_at:nil,completed_at:nil)
     precondition(release.publication([job],digest:asset.digest!) && !release.publication([job],digest:"sha256:wrong"))
+    #if os(macOS)
     try Release.verify(Data("abc".utf8),asset:asset)
     do { try Release.verify(Data("xyz".utf8),asset:asset); fatalError() } catch is Problem {}
+    #endif
     print("PR signals and update checks passed")
 }
 try activityTests()
@@ -162,6 +169,7 @@ func sessionTests() async throws {
 }
 try await sessionTests()
 
+#if os(macOS)
 func keychainFallbackTests() throws {
     let sample = Data("session".utf8)
     for operation in ["read","save","remove"] {
@@ -208,6 +216,7 @@ if ProcessInfo.processInfo.environment["GITPULSE_TEST_KEYCHAIN"] == "1" {
     print("Default Keychain write/read/delete OK")
 }
 
+#endif
 func pulseTests() throws {
     let checks:[Check] = try GitHub.decode(Data(#"[{"status":"COMPLETED","conclusion":"SUCCESS"},{"status":"IN_PROGRESS"},{"status":"QUEUED"},{"state":"FAILURE"},{"status":"COMPLETED","conclusion":"SKIPPED"}]"#.utf8))
     let groups = CheckGroups(checks)
