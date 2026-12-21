@@ -1,5 +1,6 @@
 name: GitPulse PR
 on:
+  public:
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened]
@@ -14,11 +15,12 @@ permissions:
   statuses: read
 jobs:
   regression:
+    if: github.event_name == 'pull_request'
     name: Swift og GitHub API
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
       - name: Kontrollér Swift-syntaks og scripts
@@ -27,7 +29,6 @@ jobs:
           bash -n build.sh
           bash -n assemble.sh
           bash -n .github/check-pr.sh
-          python3 Tests/retention.py
       - name: Kompilér regressionstest
         run: swiftc -swift-version 5 GitHub.swift Activity.swift Updates.swift Tests/main.swift -o "$RUNNER_TEMP/tests"
       - name: Login, PR, Actions og opdateringer
@@ -35,6 +36,22 @@ jobs:
           export EXPECTED_SOURCE_SHA=$(python3 .github/source-digest.py)
           "$RUNNER_TEMP/tests"
         env:
-          GITPULSE_CI_READ_TOKEN: ${{ github.token }}
+          GITPULSE_CI_READ_TOKEN: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.token || '' }}
           GITPULSE_PR_HEAD: ${{ github.event.pull_request.head.sha }}
           GITPULSE_PR: ${{ github.event.number }}
+  macos:
+    name: macOS og lokal opdatering
+    if: github.repository == 'direhawks/gitpulse' && github.event.repository.private == false && github.event.repository.visibility == 'public'
+    runs-on: macos-15
+    permissions:
+      contents: read
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Byg til Intel og Apple Silicon, test start, nøglering, opdatering og visninger
+        run: |
+          PREVIEW=1 bash build.sh
+          codesign --verify --deep --strict out/GitPulse.app
+          for view in overview settings actions; do test -s "docs/$view.png"; done

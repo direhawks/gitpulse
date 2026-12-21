@@ -107,7 +107,7 @@ enum Command {
     private var lastUpdate = Date.distantPast
 
 
-    var version:String { Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "1.10.3" }
+    var version:String { Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "1.10.4" }
 
     @Published var overview:[String] = []
     static let intervals = [1,5,10,30,60,120]
@@ -317,7 +317,7 @@ enum Command {
                     lastRepos = Date()
                     if !names.contains(repo) {
                         let saved = UserDefaults.standard.string(forKey:savedKey) ?? ""
-                        let next = names.contains(saved) ? saved : (names.first(where: { $0.hasSuffix("/meridian") }) ?? names.first ?? "")
+                        let next = names.contains(saved) ? saved : (names.first ?? "")
                         if !repo.isEmpty { clear(); repo = next; refresh(); return }
                         repo = next
                     }
