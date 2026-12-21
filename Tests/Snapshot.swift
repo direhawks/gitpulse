@@ -6,12 +6,12 @@ import AppKit
     NSApp.appearance = NSAppearance(named:.darkAqua)
     let m = Model()
     m.account = "example"
-    m.repo = "direhawks/meridian"
-    m.repos = [m.repo,"direhawks/gitpulse"]
+    m.repo = "example/atlas"
+    m.repos = [m.repo,"example/gitpulse"]
     m.overview = m.repos
     m.groups = [
-        RunnerGroup(repo:m.repo,members:(1...5).map { Runner(id:$0,name:$0 == 3 ? "meridian-macbook-m4-arm64" : "meridian-ci-\($0)",status:"online",busy:$0 == 1 || $0 == 3) }),
-        RunnerGroup(repo:"direhawks/renderbox",members:[Runner(id:1,name:"renderbox-4090",status:"offline",busy:false)]),
+        RunnerGroup(repo:m.repo,members:(1...5).map { Runner(id:$0,name:$0 == 3 ? "sample-builder-arm64" : "atlas-ci-\($0)",status:"online",busy:$0 == 1 || $0 == 3) }),
+        RunnerGroup(repo:"example/studio",members:[Runner(id:1,name:"worker-01",status:"offline",busy:false)]),
         RunnerGroup(repo:m.repos[1],members:[Runner(id:1,name:"MacBook",status:"offline",busy:false),Runner(id:2,name:"Mac mini",status:"online",busy:true)])
     ]
     let time = ISO8601DateFormatter()
@@ -23,7 +23,7 @@ import AppKit
         """
         return try GitHub.decode(Data(json.utf8))
     }
-    let first = try sample(m.repo,"Opdatering af markedsdata",true)
+    let first = try sample(m.repo,"Opdatering af søgefelt",true)
     let second = try sample(m.repos[1],"Nye indstillinger",false)
     precondition(first.progress == "1/4" && second.progress == "2/2")
     m.pulls = [first,second]
@@ -47,28 +47,28 @@ import AppKit
     try rep.representation(using:.png,properties:[:])!.write(to:URL(fileURLWithPath:"out/"+filename+".png"))
     }
     let many = (1...12).map { Runner(id:$0,name:"langt-runnernavn-\($0)",status:"online",busy:false) }
-    let board = RunnerBoard(groups:[RunnerGroup(repo:"team-a/meridian",members:many),
-                                   RunnerGroup(repo:"team-b/meridian",members:many),m.groups[2]])
-    precondition(board.title(0) == "team-a/meridian" && board.title(1) == "team-b/meridian")
+    let board = RunnerBoard(groups:[RunnerGroup(repo:"team-a/atlas",members:many),
+                                   RunnerGroup(repo:"team-b/atlas",members:many),m.groups[2]])
+    precondition(board.title(0) == "team-a/atlas" && board.title(1) == "team-b/atlas")
     let grid = NSHostingView(rootView:board.frame(width:442))
     precondition(grid.fittingSize.width == 442 && grid.fittingSize.height > 120)
     m.groups.removeLast()
-    m.repos.append("direhawks/renderbox")
+    m.repos.append("example/studio")
     m.overview = m.repos
     let history:[Check] = try GitHub.decode(Data(#"[{"name":"Regression tests","conclusion":"SUCCESS","startedAt":"2026-01-01T10:00:00Z","completedAt":"2026-01-01T10:02:48Z"}]"#.utf8))
     m.timings[m.repo] = TimingHistory(history+history+history)
     try render(Panel(m:m,expandedID:first.id),"preview")
     precondition(Model.toggled(m.repo,in:m.repos) == Array(m.repos.dropFirst()))
     precondition(Model.toggled(m.repo,in:[m.repo]).isEmpty)
-    m.repos.append("direhawks/ecopulse")
+    m.repos.append("example/weather")
     m.overview = Array(m.repos.prefix(3))
     try render(Panel(m:m,showSettings:true),"settings")
     m.merged = [second]
     try render(Panel(m:m,initialTab:1),"pulls")
-    m.runs = try GitHub.decode(Data(#"[{"id":10,"name":"GitPulse PR","html_url":"https://github.com/direhawks/gitpulse","status":"in_progress","head_branch":"build/gitpulse-1.10.3","display_title":"Automatisk loginfornyelse","updated_at":"2026-01-01T10:00:00Z"},{"id":9,"name":"GitPulse udgivelse","html_url":"https://github.com/direhawks/gitpulse","status":"completed","conclusion":"success","head_branch":"main","display_title":"GitPulse 1.10.2","updated_at":"2026-01-01T10:00:00Z"}]"#.utf8))
+    m.runs = try GitHub.decode(Data(#"[{"id":10,"name":"GitPulse PR","html_url":"https://github.com/example/gitpulse","status":"in_progress","head_branch":"build/gitpulse-1.10.4","display_title":"Automatisk loginfornyelse","updated_at":"2026-01-01T10:00:00Z"},{"id":9,"name":"GitPulse udgivelse","html_url":"https://github.com/example/gitpulse","status":"completed","conclusion":"success","head_branch":"main","display_title":"GitPulse 1.10.2","updated_at":"2026-01-01T10:00:00Z"}]"#.utf8))
     m.repo = m.repos[1]
     m.selectedRun = 10
-    m.jobs = try GitHub.decode(Data(#"[{"id":1,"name":"Regression","html_url":"https://github.com","status":"completed","conclusion":"success"},{"id":2,"name":"macOS og ZIP-opdatering","html_url":"https://github.com","status":"in_progress","runner_name":"macos-15","started_at":"\#(time.string(from:Date().addingTimeInterval(-76)))","steps":[{"number":1,"name":"Build","status":"in_progress"}]},{"id":3,"name":"Testsignering","html_url":"https://github.com","status":"queued"}]"#.utf8))
+    m.jobs = try GitHub.decode(Data(#"[{"id":1,"name":"Regression","html_url":"https://github.com","status":"completed","conclusion":"success"},{"id":2,"name":"macOS og lokal opdatering","html_url":"https://github.com","status":"in_progress","runner_name":"macos-15","started_at":"\#(time.string(from:Date().addingTimeInterval(-76)))","steps":[{"number":1,"name":"Build","status":"in_progress"}]},{"id":3,"name":"Starttest","html_url":"https://github.com","status":"queued"}]"#.utf8))
     let groups = JobGroups(m.jobs)
     precondition(groups.visible.count == 1 && groups.queued.count == 1 && groups.completed.count == 1)
     try render(Panel(m:m,initialTab:2),"actions")

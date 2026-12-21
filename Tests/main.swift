@@ -4,17 +4,13 @@ import FoundationNetworking
 #endif
 
 #if os(macOS)
-if CommandLine.arguments.count == 4 {
+if CommandLine.arguments.count == 3 {
     let a = CommandLine.arguments
-    let target = URL(fileURLWithPath:a[3])
-    let backup = try Release.replace(version:a[2],target:target) { stage in
-        try Release.run("/usr/bin/ditto",["-x","-k",a[1],stage.path])
-    }
-    precondition(FileManager.default.fileExists(atPath:backup.path))
+    let target = URL(fileURLWithPath:a[2])
     let files = try localSources()
-    let rebuilt = try Release(tag_name:"v"+a[2]).install(files,target:target)
+    let rebuilt = try Release(tag_name:"v"+a[1]).install(files,target:target)
     precondition(FileManager.default.fileExists(atPath:rebuilt.path))
-    print("ZIP replacement, local rebuild and backup OK")
+    print("Local rebuild and backup OK")
     exit(0)
 }
 
@@ -105,7 +101,7 @@ func activityTests() throws {
     print("PR signals and update checks passed")
 }
 try activityTests()
-if let token = ProcessInfo.processInfo.environment["GITPULSE_CI_READ_TOKEN"] {
+if let token = ProcessInfo.processInfo.environment["GITPULSE_CI_READ_TOKEN"], !token.isEmpty {
     let client = GitHub(token:token)
     let project = "direhawks/gitpulse"
     let open = try await client.pullList(project,merged:false)

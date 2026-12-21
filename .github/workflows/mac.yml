@@ -5,17 +5,17 @@ on:
 permissions:
   contents: read
   actions: read
+  pull-requests: read
 jobs:
   verify:
-    if: startsWith(github.event.head_commit.message, 'Release GitPulse ') && contains(github.event.head_commit.message, ' [publish]')
-    # Only the one-off 1.10.2 -> 1.10.3 transition needs Apple's toolchain.
-    runs-on: ${{ startsWith(github.event.head_commit.message, 'Release GitPulse 1.10.3 [publish]') && 'macos-15' || 'ubuntu-24.04' }}
+    if: github.repository == 'direhawks/gitpulse' && startsWith(github.event.head_commit.message, 'Release GitPulse ') && contains(github.event.head_commit.message, ' [publish]')
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     outputs:
       digest: ${{ steps.verify.outputs.digest }}
       version: ${{ steps.verify.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           fetch-depth: 2
           persist-credentials: false
@@ -33,21 +33,9 @@ jobs:
         run: |
           set -euo pipefail
           version=$(cat VERSION)
-          if [[ "$version" == 1.10.3 ]]; then
-            BRIDGE_ZIP=1 bash build.sh
-            digest=$(shasum -a 256 out/GitPulse-1.10.3.zip | cut -d' ' -f1)
-          else
-            digest=$(python3 .github/source-digest.py)
-          fi
+          digest=$(python3 .github/source-digest.py)
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v4
-        if: steps.verify.outputs.version == '1.10.3'
-        with:
-          name: GitPulse-transition
-          path: out/GitPulse-1.10.3.zip
-          retention-days: 1
-          if-no-files-found: error
   publish:
     name: GitPulse v${{ needs.verify.outputs.version }} sha256:${{ needs.verify.outputs.digest }}
     needs: verify
@@ -58,14 +46,9 @@ jobs:
       VERSION: ${{ needs.verify.outputs.version }}
       DIGEST: ${{ needs.verify.outputs.digest }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           fetch-depth: 2
-      - uses: actions/download-artifact@v4
-        if: env.VERSION == '1.10.3'
-        with:
-          name: GitPulse-transition
-          path: out
       - name: Udgiv og kontrollér version
         env:
           GH_TOKEN: ${{ github.token }}
@@ -73,25 +56,8 @@ jobs:
           set -euo pipefail
           tag="v$VERSION"
           test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$GITHUB_SHA"
-          if [[ "$VERSION" == 1.10.3 ]]; then
-            zip="GitPulse-$VERSION.zip"
-            echo "$DIGEST  out/$zip" | sha256sum --check
-            gh release create "$tag" "out/$zip" --target "$GITHUB_SHA" --title "GitPulse $VERSION" \
-              --notes "Automatisk loginfornyelse ved næste login. Sidste installationspakke. Senere opdateringer bygges på din Mac med Apples Command Line Tools. SHA-256: $DIGEST"
-            gh release download "$tag" --pattern "$zip" --dir verified
-            echo "$DIGEST  verified/$zip" | sha256sum --check
-            for attempt in 1 2 3 4; do
-              if gh api "repos/$GITHUB_REPOSITORY/releases/latest" | jq -e --arg hash "sha256:$DIGEST" '.tag_name == "v1.10.3" and (.assets | any(.name == "GitPulse-1.10.3.zip" and .digest == $hash and .size > 0 and .size < 60000000))'; then
-                break
-              fi
-              test "$attempt" -lt 4 || exit 1
-              sleep 5
-            done
-            python3 .github/retain-zips.py "$tag"
-          else
-            test "$(python3 .github/source-digest.py)" = "$DIGEST"
-            gh release create "$tag" --latest=false --target "$GITHUB_SHA" --title "GitPulse $VERSION" --generate-notes
-          fi
+          test "$(python3 .github/source-digest.py)" = "$DIGEST"
+          gh release create "$tag" --latest=false --target "$GITHUB_SHA" --title "GitPulse $VERSION" --generate-notes
           test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" --jq .object.sha)" = "$GITHUB_SHA"
           echo "Verified $tag sha256:$DIGEST"
       - name: Fjern uændret PR-gren

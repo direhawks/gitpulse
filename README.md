@@ -1,10 +1,6 @@
-# GitPulse 1.10.3
+# GitPulse 1.10.4
 
 Dansk menulinjeapp til macOS 13+ på Intel og Apple Silicon.
-
-![GitPulse med runnerstatus og fremdrift for åbne PR’er](docs/overview.png)
-
-*Mac-visning med eksempeldata. Vinduet er 490 × 545 pt på alle faner.*
 
 - **Oversigt** viser åbne PR’er med antal afsluttede checks ud af det samlede antal. Klik på et kort for at se aktive tests og fejl. Afsluttede tests og køen kan foldes ud. Vælg flere repos i Oversigt eller under tandhjulet. Vælg **Følg valgt repo** for at vende tilbage til ét. Menulinjens farve følger de viste PR’er.
 - **Runners** viser navne for hvert valgt repo med egne runners. Hvert repo har sit eget kort med ét lys pr. runner og antal online. To kort kan stå ved siden af hinanden. Hold musen over lyset for at se navnet, eller klik for at åbne hele listen.
@@ -12,8 +8,6 @@ Dansk menulinjeapp til macOS 13+ på Intel og Apple Silicon.
 - **Indstillinger** har fanerne Oversigt, Konto og Opdateringer. Her vælger du skrivebeskyttelse og opdatering hver 1, 5, 10, 30, 60 eller 120 sekunder. Ved flere samtidige forespørgsler kan intervallet blive længere. Anslået resttid bygger på mindst tre vellykkede kørsler af samme test i repoets ti senest flettede PR’er. Ellers vises forløbet tid, hvis starttiden kendes.
 
 ![Actions med jobstatus](docs/actions.png)
-
-![GitPulse-indstillinger](docs/settings.png)
 
 ## Installation
 
@@ -29,4 +23,4 @@ Opret en [OAuth-app](https://github.com/settings/applications/new) med repoets U
 
 Kør `bash build.sh` på en Mac med Apples udviklerværktøjer. Appen bygges i `out/GitPulse.app`. Tilføj `PREVIEW=1` for lokale skærmbilleder.
 
-PR’er testes på Linux. 1.10.3 er sidste overgangsudgivelse med ét macOS-job og en ZIP. Senere udgivelser kontrollerer det testede kildetræ på Linux og opretter et tag og versionsnoter uden nye apppakker.
+PR’er testes på Linux. Når repoet er offentligt, tester GitHub også macOS-versionen med en isoleret nøglering, starttest og lokal opdatering. 1.10.3 er sidste installationspakke. Nye udgivelser får et tag og versionsnoter uden nye apppakker.
