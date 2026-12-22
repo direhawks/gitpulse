@@ -1,0 +1,17 @@
+.env
+.env.*
+secrets.yaml
+secrets.yml
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa
+id_ed25519
+.DS_Store
+*.log
+__pycache__/
+.build/
+*.app/
+*.dmg
+*.zip
