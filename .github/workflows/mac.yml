@@ -39,6 +39,7 @@ jobs:
   publish:
     name: GitPulse v${{ needs.verify.outputs.version }} sha256:${{ needs.verify.outputs.digest }}
     needs: verify
+    timeout-minutes: 5
     runs-on: ubuntu-24.04
     permissions:
       contents: write

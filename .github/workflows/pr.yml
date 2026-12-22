@@ -23,6 +23,14 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
+      - name: Reject private files and build output
+        run: |
+          set -euo pipefail
+          tracked=$(git ls-files)
+          if grep -Eq '(^|/)(dist|node_modules|__pycache__|playwright-report|test-results)/|(^|/)(\.env(\..*)?|secrets\.ya?ml|id_rsa|id_ed25519)$|\.(p12|pfx|key|pem)$' <<< "$tracked"; then
+            echo "::error::Remove private files or generated output from Git."
+            exit 1
+          fi
       - name: Kontrollér Swift-syntaks og scripts
         run: |
           swiftc -frontend -parse *.swift Tests/Snapshot.swift

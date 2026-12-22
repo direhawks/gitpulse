@@ -1,4 +1,4 @@
-# GitPulse 1.10.4
+# GitPulse 1.10.5
 
 Dansk menulinjeapp til macOS 13+ på Intel og Apple Silicon.
 
