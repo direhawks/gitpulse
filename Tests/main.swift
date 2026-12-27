@@ -150,6 +150,82 @@ let recent = try await GitHub.latestRuns { page in
 precondition(recent.map(\.id) == [0]+Array(99...107))
 print("Skipped runs pagination passed")
 
+// Verify account/tab persistence, cross-repository ordering and global limits.
+func historyTests() async throws {
+    let suite = "GitPulse.history.test."+UUID().uuidString
+    let prefs = UserDefaults(suiteName:suite)!
+    defer { prefs.removePersistentDomain(forName:suite) }
+    let a = "example/atlas", b = "example/studio"
+    let all = HistoryFilter(scope:HistoryFilter.all,limit:50)
+    let one = HistoryFilter(scope:b,limit:25)
+    all.save("pulls",account:"example",defaults:prefs)
+    one.save("actions",account:"example",defaults:prefs)
+    precondition(HistoryFilter.load("pulls",account:"example",defaults:prefs) == all)
+    precondition(HistoryFilter.load("actions",account:"example",defaults:prefs) == one)
+    precondition(HistoryFilter.load("pulls",account:"other",defaults:prefs) == HistoryFilter())
+    precondition(all.repositories(current:a,selected:[a,b]) == [a,b])
+    precondition(one.repositories(current:a,selected:[a,b]) == [b])
+    precondition(one.normalized(selected:[a]) == HistoryFilter(scope:"",limit:25))
+    precondition(HistoryFilter().repositories(current:a,selected:[b]) == [a])
+    let now = Date()
+    let cache = HistoryCache(repositories:[a,b],limit:50,items:[1,2],fetched:now)
+    precondition(cache.usable(repositories:[a,b],limit:25,maxAge:10,now:now))
+    precondition(!cache.usable(repositories:[a],limit:25,maxAge:10,now:now))
+    precondition(!cache.usable(repositories:[a,b],limit:25,maxAge:10,now:now.addingTimeInterval(11)))
+
+    func makeRun(_ id:Int,_ repo:String,_ skipped:Bool = false) -> Run {
+        Run(id:id,name:"Test",html_url:"https://github.com/"+repo+"/actions/runs/"+String(id),status:"completed",
+            conclusion:skipped ? "skipped" : "success",head_branch:"main",updated_at:now,
+            workflow_id:1,display_title:nil,event:nil,created_at:Date(timeIntervalSince1970:Double(id)))
+    }
+    let left = (0..<80).map { makeRun($0*2,a) }
+    let right = (0..<80).map { makeRun($0*2+1,b,$0 == 79) }
+    for limit in HistoryFilter.limits {
+        let list = GitHub.runHistory(left+right+[left.last!],limit:limit)
+        precondition(list.count == limit && list.first?.id == 158 && list.last?.id == 159-limit)
+        precondition(Set(list.map(\.source)) == Set([a,b]))
+    }
+    let paged = try await GitHub.latestRuns(limit:50) { page in
+        precondition(page <= 2)
+        return Runs(workflow_runs:(0..<100).map {
+            let id = (page-1)*100+$0
+            return makeRun(id,a,id < 90)
+        })
+    }
+    precondition(paged.map(\.id) == Array(90..<140))
+
+    // Simulate multiple GraphQL pages across both repositories.
+    func pull(_ repo:String,_ n:Int) -> [String:Any] {
+        let formatter = ISO8601DateFormatter()
+        let date = formatter.string(from:Date(timeIntervalSince1970:Double(n)))
+        return ["number":n,"title":"Test","url":"https://github.com/"+repo+"/pull/"+String(n),
+                "headRefOid":"abc","headRefName":"feature","baseRefName":"main","isDraft":false,
+                "mergedAt":date,"updatedAt":date]
+    }
+    let ap = (0..<80).reversed().map { pull(a,$0*2) }
+    let bp = (0..<80).reversed().map { pull(b,$0*2+1) }
+    for limit in HistoryFilter.limits {
+        var next = [a:0,b:0]
+        let result = try await GitHub.pullHistory([a,b],merged:true,limit:limit) { query in
+            var data = [String:Any]()
+            let projects = [(a,ap),(b,bp)].filter { query.contains("name:\""+String($0.0.split(separator:"/").last!)+"\"") }
+            for (i,pair) in projects.enumerated() {
+                let (repo,items) = pair
+                let offset = next[repo]!
+                let end = min(offset+20,items.count)
+                data["r"+String(i)] = ["pullRequests":["nodes":Array(items[offset..<end]),
+                    "pageInfo":["endCursor":String(end),"hasNextPage":end < items.count]]]
+                next[repo] = end
+            }
+            return try GitHub.decode(JSONSerialization.data(withJSONObject:["data":data]))
+        }
+        precondition(result.count == limit && result.first?.number == 159 && result.last?.number == 160-limit)
+        precondition(Set(result.map(\.source)) == Set([a,b]))
+    }
+    print("Independent history filters, cache, pagination and global ordering OK")
+}
+try await historyTests()
+
 func sessionTests() async throws {
     var recovery = LoginRecovery()
     let now = Date()

@@ -76,6 +76,12 @@ struct Run: Decodable, Identifiable {
     let workflow_id: Int?
     let display_title, event: String?
     let created_at: Date?
+    var source:String {
+        guard let url = URL(string:html_url), url.scheme == "https", url.host == "github.com" else { return "" }
+        let parts = url.pathComponents
+        guard parts.count >= 6, parts[3] == "actions", parts[4] == "runs", Int(parts[5]) == id else { return "" }
+        return parts[1]+"/"+parts[2]
+    }
     var active: Bool { status != "completed" }
     var failed: Bool { ["failure","timed_out","action_required"].contains(conclusion ?? "") }
 }
@@ -113,7 +119,7 @@ struct GitHub {
               url.host == (token.isEmpty ? "github.com" : "api.github.com") else { throw Problem("Ugyldig adresse.") }
         var req = URLRequest(url:url,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:20)
         req.httpMethod = method
-        req.setValue("GitPulse/1.10.5",forHTTPHeaderField:"User-Agent")
+        req.setValue("GitPulse/1.10.6",forHTTPHeaderField:"User-Agent")
         req.setValue("application/json",forHTTPHeaderField:"Accept")
         if !token.isEmpty { req.setValue("Bearer "+token,forHTTPHeaderField:"Authorization") }
         if let body, token.isEmpty {

@@ -6,6 +6,13 @@ import AppKit
     NSApp.appearance = NSAppearance(named:.darkAqua)
     let m = Model()
     m.account = "example"
+    defer {
+        for tab in ["pulls","actions"] {
+            for property in ["scope","limit"] {
+                UserDefaults.standard.removeObject(forKey:"history."+tab+".example."+property)
+            }
+        }
+    }
     m.repo = "example/atlas"
     m.repos = [m.repo,"example/gitpulse"]
     m.overview = m.repos
@@ -27,8 +34,8 @@ import AppKit
     let second = try sample(m.repos[1],"Nye indstillinger",false)
     precondition(first.progress == "1/4" && second.progress == "2/2")
     m.pulls = [first,second]
-    precondition(first.id != second.id && Command.merge(second).target(m.repo) == second.source)
-    precondition(Command.failed(1,second.source).target(m.repo) == second.source)
+    precondition(first.id != second.id && Command.merge(second).target == second.source)
+    precondition(Command.failed(1,second.source).target == second.source)
     precondition(m.overviewRepos == m.repos)
     m.overview = []
     precondition(m.overviewRepos == [m.repo])
@@ -63,10 +70,18 @@ import AppKit
     m.repos.append("example/weather")
     m.overview = Array(m.repos.prefix(3))
     try render(Panel(m:m,showSettings:true),"settings")
-    m.merged = [second]
+    m.setHistory(1,scope:HistoryFilter.all,limit:25)
+    m.setHistory(2,scope:HistoryFilter.all,limit:50)
+    precondition(m.historyRepos(1) == m.overview && m.pullFilter.limit == 25 && m.actionFilter.limit == 50)
+    let merged:Pull = try GitHub.decode(Data(#"{"number":482,"title":"Nye indstillinger","url":"https://github.com/example/gitpulse/pull/482","headRefOid":"abc","headRefName":"feature","baseRefName":"main","isDraft":false,"mergedAt":"2026-01-01T10:00:00Z","updatedAt":"2026-01-01T10:00:00Z"}"#.utf8))
+    m.merged = [merged]
     try render(Panel(m:m,initialTab:1),"pulls")
-    m.runs = try GitHub.decode(Data(#"[{"id":10,"name":"GitPulse PR","html_url":"https://github.com/example/gitpulse","status":"in_progress","head_branch":"build/gitpulse-1.10.5","display_title":"Automatisk loginfornyelse","updated_at":"2026-01-01T10:00:00Z"},{"id":9,"name":"GitPulse udgivelse","html_url":"https://github.com/example/gitpulse","status":"completed","conclusion":"success","head_branch":"main","display_title":"GitPulse 1.10.2","updated_at":"2026-01-01T10:00:00Z"}]"#.utf8))
-    m.repo = m.repos[1]
+    m.runs = try GitHub.decode(Data(#"[{"id":10,"name":"GitPulse PR","html_url":"https://github.com/example/gitpulse/actions/runs/10","status":"in_progress","head_branch":"build/gitpulse-1.10.6","display_title":"Automatisk loginfornyelse","updated_at":"2026-01-01T10:00:00Z"},{"id":9,"name":"GitPulse udgivelse","html_url":"https://github.com/example/atlas/actions/runs/9","status":"completed","conclusion":"success","head_branch":"main","display_title":"GitPulse 1.10.2","updated_at":"2026-01-01T10:00:00Z"}]"#.utf8))
+    precondition(m.runs[0].source == second.source)
+    precondition(Command.all(10,second.source).target == second.source &&
+                 Command.cancel(10,second.source).target == second.source &&
+                 Command.job(2,second.source).target == second.source &&
+                 Command.dispatch(1,"main",second.source).target == second.source)
     m.selectedRun = 10
     m.jobs = try GitHub.decode(Data(#"[{"id":1,"name":"Regression","html_url":"https://github.com","status":"completed","conclusion":"success"},{"id":2,"name":"macOS og lokal opdatering","html_url":"https://github.com","status":"in_progress","runner_name":"macos-15","started_at":"\#(time.string(from:Date().addingTimeInterval(-76)))","steps":[{"number":1,"name":"Build","status":"in_progress"}]},{"id":3,"name":"Starttest","html_url":"https://github.com","status":"queued"}]"#.utf8))
     let groups = JobGroups(m.jobs)

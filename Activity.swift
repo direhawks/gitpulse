@@ -1,5 +1,48 @@
 import Foundation
 
+// History filters are independent per tab and GitHub account.
+struct HistoryFilter: Equatable {
+    static let limits = [10,25,50]
+    static let all = "*"
+    // Empty means follow the repository in the main menu (legacy default).
+    var scope = ""
+    var limit = 10
+
+    func repositories(current:String, selected:[String]) -> [String] {
+        let names = selected.filter { !$0.isEmpty }
+        if scope == Self.all { return names }
+        if names.contains(scope) { return [scope] }
+        return current.isEmpty ? [] : [current]
+    }
+    func normalized(selected:[String]) -> Self {
+        var result = self
+        if scope != Self.all && !selected.contains(scope) { result.scope = "" }
+        if !Self.limits.contains(limit) { result.limit = 10 }
+        return result
+    }
+    static func load(_ tab:String, account:String, defaults:UserDefaults = .standard) -> Self {
+        let key = "history."+tab+"."+account
+        let count = defaults.integer(forKey:key+".limit")
+        return Self(scope:defaults.string(forKey:key+".scope") ?? "",
+                    limit:limits.contains(count) ? count : 10)
+    }
+    func save(_ tab:String, account:String, defaults:UserDefaults = .standard) {
+        let key = "history."+tab+"."+account
+        defaults.set(scope,forKey:key+".scope")
+        defaults.set(limit,forKey:key+".limit")
+    }
+}
+
+struct HistoryCache<Item> {
+    let repositories:[String]
+    let limit:Int
+    let items:[Item]
+    let fetched:Date
+    func usable(repositories:[String],limit:Int,maxAge:TimeInterval,now:Date = Date()) -> Bool {
+        self.repositories == repositories && self.limit >= limit && now.timeIntervalSince(fetched) < maxAge
+    }
+}
+
 struct JobStep: Decodable, Identifiable {
     let name,status:String
     let conclusion:String?
@@ -107,9 +150,16 @@ extension GitHub {
     func pullList(_ repo:String, merged:Bool) async throws -> [Pull] {
         try await pullBatch([repo],merged:merged)
     }
-    func pullBatch(_ repos:[String], merged:Bool = false) async throws -> [Pull] {
+    func pullBatch(_ repos:[String], merged:Bool = false, limit:Int = 10) async throws -> [Pull] {
+        try await Self.pullHistory(repos,merged:merged,limit:limit) { query in
+            try Self.decode(await Self.request("https://api.github.com/graphql",token:token,method:"POST",body:["query":query]))
+        }
+    }
+    static func pullHistory(_ repos:[String],merged:Bool,limit:Int,fetch:(String) async throws -> PullResponse) async throws -> [Pull] {
+        let count = HistoryFilter.limits.contains(limit) ? limit : 10
         var result:[Pull] = []
         var pending = repos.map { ($0,"") }
+        var seen = Set<String>()
         while !pending.isEmpty {
             let group = Array(pending.prefix(8))
             pending.removeFirst(group.count)
@@ -139,19 +189,18 @@ extension GitHub {
             """)
             }
             let query = "query {"+fields.joined(separator:" ")+"}"
-            let bytes = try await Self.request("https://api.github.com/graphql",token:token,method:"POST",body:["query":query])
-            let reply:PullResponse = try Self.decode(bytes)
+            let reply = try await fetch(query)
             for (i,pair) in group.enumerated() {
                 guard let project = reply.data?["r"+String(i)] ?? nil,
                       project.pullRequests.nodes.allSatisfy({ $0.source.lowercased() == pair.0.lowercased() }) else {
                     throw Problem("Kunne ikke hente PR’er fra "+pair.0+". "+(reply.errors?.first?.message ?? ""))
                 }
                 let page = project.pullRequests
-                result += page.nodes
+                result += page.nodes.filter { seen.insert($0.id).inserted }
                 if merged {
-                    result.sort { ($0.mergedAt ?? .distantPast) > ($1.mergedAt ?? .distantPast) }
-                    if result.count >= 10, let boundary = page.nodes.last?.updatedAt,
-                       let tenth = result[9].mergedAt, boundary <= tenth { continue }
+                    result = Self.mergedHistory(result,limit:count)
+                    if result.count >= count, let boundary = page.nodes.last?.updatedAt,
+                       let cutoff = result[count-1].mergedAt, boundary < cutoff { continue }
                 }
                 if page.pageInfo.hasNextPage, let next = page.pageInfo.endCursor {
                     let literal = String(decoding:try JSONEncoder().encode(next),as:UTF8.self)
@@ -159,9 +208,14 @@ extension GitHub {
                 }
             }
         }
+        return merged ? Self.mergedHistory(result,limit:count) : result.sorted { $0.updatedAt > $1.updatedAt }
+    }
+    static func mergedHistory(_ pulls:[Pull],limit:Int) -> [Pull] {
         var seen = Set<String>()
-        result = result.filter { seen.insert($0.id).inserted }
-        return merged ? Array(result.prefix(10)) : result.sorted { $0.updatedAt > $1.updatedAt }
+        return Array(pulls.filter { $0.mergedAt != nil && seen.insert($0.id).inserted }.sorted {
+            if $0.mergedAt != $1.mergedAt { return $0.mergedAt! > $1.mergedAt! }
+            return $0.id < $1.id
+        }.prefix(limit))
     }
     func jobList(_ path:String) async throws -> [Job] {
         var list:[Job] = []
@@ -190,20 +244,36 @@ struct RunnerGroup:Identifiable {
     var name:String { String(repo.split(separator:"/").last ?? "") }
 }
 extension GitHub {
-    static func latestRuns(fetch:(Int) async throws -> Runs) async throws -> [Run] {
+    static func latestRuns(limit:Int = 10,fetch:(Int) async throws -> Runs) async throws -> [Run] {
         var kept:[Run] = []
         var seen = Set<Int>()
         var page = 1
-        while kept.count < 10 {
+        while kept.count < limit {
             let batch = try await fetch(page).workflow_runs
             for run in batch where run.conclusion != "skipped" && seen.insert(run.id).inserted {
                 kept.append(run)
-                if kept.count == 10 { return kept }
+                if kept.count == limit { return kept }
             }
             if batch.count < 100 { break }
             page += 1
         }
         return kept
+    }
+    static func runHistory(_ runs:[Run],limit:Int) -> [Run] {
+        var seen = Set<Int>()
+        return Array(runs.filter { $0.conclusion != "skipped" && seen.insert($0.id).inserted }.sorted {
+            let a = $0.created_at ?? $0.updated_at, b = $1.created_at ?? $1.updated_at
+            return a == b ? $0.id > $1.id : a > b
+        }.prefix(limit))
+    }
+    func recentRuns(_ repo:String,limit:Int) async throws -> [Run] {
+        let runs = try await Self.latestRuns(limit:limit) { page in
+            try await get("/repos/\(repo)/actions/runs?per_page=100&page=\(page)")
+        }
+        guard runs.allSatisfy({ $0.source.lowercased() == repo.lowercased() }) else {
+            throw Problem("Kunne ikke bekræfte kørsler fra "+repo+".")
+        }
+        return runs
     }
     func groups(_ repos:[String]) async throws -> ([RunnerGroup],String) {
         var groups:[RunnerGroup] = []

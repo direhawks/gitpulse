@@ -2,22 +2,22 @@ import SwiftUI
 import AppKit
 
 enum Command {
-    case merge(Pull), failed(Int,String), all(Int), job(Int), cancel(Int), dispatch(Int,String)
-    func target(_ fallback:String) -> String {
+    case merge(Pull), failed(Int,String), all(Int,String), job(Int,String), cancel(Int,String), dispatch(Int,String,String)
+    var target:String {
         switch self {
         case .merge(let p): return p.source
-        case .failed(_,let source): return source
-        default: return fallback
+        case .failed(_,let source), .all(_,let source), .job(_,let source), .cancel(_,let source),
+             .dispatch(_,_,let source): return source
         }
     }
     var label:String {
         switch self {
         case .merge(let p): return "Merge #\(p.number) · \(p.title)"
         case .failed(let id,_): return "Genkør fejlede jobs i #\(id)"
-        case .all(let id): return "Genkør alle jobs i #\(id)"
-        case .job(let id): return "Genkør job #\(id) og berørte jobs"
-        case .cancel(let id): return "Stop kørsel #\(id)"
-        case .dispatch(_,let ref): return "Start en ny kørsel på \(ref)"
+        case .all(let id,_): return "Genkør alle jobs i #\(id)"
+        case .job(let id,_): return "Genkør job #\(id) og berørte jobs"
+        case .cancel(let id,_): return "Stop kørsel #\(id)"
+        case .dispatch(_,let ref,_): return "Start en ny kørsel på \(ref)"
         }
     }
     func send(_ api:GitHub,_ repo:String) async throws {
@@ -26,10 +26,10 @@ enum Command {
         switch self {
         case .merge(let p): return try await api.merge(repo,p)
         case .failed(let id,_): path = "runs/\(id)/rerun-failed-jobs"
-        case .all(let id): path = "runs/\(id)/rerun"
-        case .job(let id): path = "jobs/\(id)/rerun"
-        case .cancel(let id): path = "runs/\(id)/cancel"
-        case .dispatch(let id,let ref): path = "workflows/\(id)/dispatches"; body = ["ref":ref]
+        case .all(let id,_): path = "runs/\(id)/rerun"
+        case .job(let id,_): path = "jobs/\(id)/rerun"
+        case .cancel(let id,_): path = "runs/\(id)/cancel"
+        case .dispatch(let id,let ref,_): path = "workflows/\(id)/dispatches"; body = ["ref":ref]
         }
         _ = try await GitHub.request("https://api.github.com/repos/"+repo+"/actions/"+path,token:api.token,method:"POST",body:body)
     }
@@ -58,6 +58,45 @@ enum Command {
         guard !Task.isCancelled, self.api?.token == api.token else { return }
         sampledAt[source] = Date()
         if let history { timings[source] = TimingHistory(history.flatMap(\.checks)) }
+    }
+    @Published private(set) var pullFilter = HistoryFilter()
+    @Published private(set) var actionFilter = HistoryFilter()
+    private var pullCache:HistoryCache<Pull>?
+    private var runCache:[String:HistoryCache<Run>] = [:]
+    func historyFilter(_ tab:Int) -> HistoryFilter { tab == 1 ? pullFilter : actionFilter }
+    func historyRepos(_ tab:Int) -> [String] {
+        historyFilter(tab).repositories(current:repo,selected:overviewRepos)
+    }
+    private func normalizeHistory() {
+        pullFilter = pullFilter.normalized(selected:overviewRepos)
+        actionFilter = actionFilter.normalized(selected:overviewRepos)
+        if account != "" && account != "…" {
+            pullFilter.save("pulls",account:account)
+            actionFilter.save("actions",account:account)
+        }
+    }
+    func setHistory(_ tab:Int,scope:String? = nil,limit:Int? = nil) {
+        guard !sending, tab == 1 || tab == 2, !account.isEmpty, account != "…" else { return }
+        var filter = historyFilter(tab)
+        if let scope { filter.scope = scope }
+        if let limit { filter.limit = limit }
+        filter = filter.normalized(selected:overviewRepos)
+        guard filter != historyFilter(tab) else { return }
+        if tab == 1 {
+            pullFilter = filter
+            filter.save("pulls",account:account)
+            merged = []
+        } else {
+            actionFilter = filter
+            filter.save("actions",account:account)
+            runs = []; runIssue = ""; selectRun(nil)
+        }
+        command = nil
+        work?.cancel(); busy = false
+        refresh()
+    }
+    private func clearHistory() {
+        merged = []; runs = []; runIssue = ""; selectRun(nil); command = nil
     }
     @Published var merged:[Pull] = []
     @Published var runs:[Run] = []
@@ -107,7 +146,7 @@ enum Command {
     private var lastUpdate = Date.distantPast
 
 
-    var version:String { Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "1.10.5" }
+    var version:String { Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "1.10.6" }
 
     @Published var overview:[String] = []
     static let intervals = [1,5,10,30,60,120]
@@ -125,11 +164,13 @@ enum Command {
     @Published var interval = Model.intervals.first { $0 == UserDefaults.standard.integer(forKey:"poll") } ?? 10 {
         didSet { UserDefaults.standard.set(interval,forKey:"poll"); schedule() }
     }
-    var overviewRepos:[String] { overview.isEmpty ? [repo] : overview }
+    var overviewRepos:[String] { overview.isEmpty ? (repo.isEmpty ? [] : [repo]) : overview }
     func choose(_ names:[String]) {
+        guard !sending else { return }
         overview = names
         UserDefaults.standard.set(names,forKey:"overview."+account)
-        work?.cancel(); busy = false; pulls = []; groups = []; runnerError = ""; command = nil
+        work?.cancel(); busy = false; pulls = []; groups = []; runnerError = ""; clearHistory()
+        normalizeHistory()
         indicator(.labelColor)
         refresh()
     }
@@ -202,8 +243,9 @@ enum Command {
     private var minimumDelay:Int {
         // Keep headroom for repository lists, pagination and other clients.
         let batches = (overviewRepos.count+7)/8
-        let graph = batches + (visible && tab == 1 ? 1 : 0)
-        let rest = visible && selectedRun != nil && runs.contains { $0.id == selectedRun && $0.active } ? 2 : 1
+        let graph = batches + (visible && tab == 1 ? (historyRepos(1).count+7)/8 : 0)
+        let detail = selectedRun != nil && runs.contains { $0.id == selectedRun && $0.active } ? 1 : 0
+        let rest = visible && tab == 2 ? historyRepos(2).count + detail : 1
         return max(graph,rest,visible && tab == 0 ? overviewRepos.count : 1)
     }
     func schedule() {
@@ -269,6 +311,7 @@ enum Command {
         work?.cancel()
         updateTask?.cancel(); lastUpdate = .distantPast; release = nil; updateMessage = ""
         timings = [:]; sampledAt = [:]
+        pullCache = nil; runCache = [:]; pullFilter = HistoryFilter(); actionFilter = HistoryFilter()
         api = nil
         account = ""
         overview = []
@@ -289,6 +332,7 @@ enum Command {
         guard !sending, repos.contains(name), repo != name else { return }
         clear()
         repo = name
+        normalizeHistory()
         UserDefaults.standard.set(name,forKey:savedKey)
         refresh()
     }
@@ -307,23 +351,31 @@ enum Command {
                     recovery.accepted()
                     retryAfter = .distantPast
                     error = ""
-                    account = user.login
+                    if account != user.login {
+                        account = user.login
+                        pullFilter = HistoryFilter.load("pulls",account:account)
+                        actionFilter = HistoryFilter.load("actions",account:account)
+                        pullCache = nil; runCache = [:]; clearHistory()
+                    }
                 }
                 if reload || repos.isEmpty || Date().timeIntervalSince(lastRepos) > 300 {
                     let names = try await api.repositories()
                     try Task.checkCancellation()
+                    let previousPulls = historyRepos(1), previousRuns = historyRepos(2)
                     repos = names
                     overview = (UserDefaults.standard.stringArray(forKey:"overview."+account) ?? []).filter(names.contains)
                     lastRepos = Date()
                     if !names.contains(repo) {
                         let saved = UserDefaults.standard.string(forKey:savedKey) ?? ""
                         let next = names.contains(saved) ? saved : (names.first ?? "")
-                        if !repo.isEmpty { clear(); repo = next; refresh(); return }
+                        if !repo.isEmpty { clear(); repo = next; normalizeHistory(); refresh(); return }
                         repo = next
                     }
+                    normalizeHistory()
+                    if previousPulls != historyRepos(1) || previousRuns != historyRepos(2) { clearHistory() }
+                    runCache = runCache.filter { names.contains($0.key) }
                 }
                 guard !repo.isEmpty else { throw Problem("Ingen tilgængelige repositories.") }
-                let base = "/repos/"+repo
                 var open = pulls
                 do {
                     open = try await api.pullBatch(overviewRepos)
@@ -344,9 +396,16 @@ enum Command {
                 }
                 if self.error.isEmpty { updated = Date() }
                 if visible && tab == 1 {
-                    let past = try await api.pullList(repo,merged:true)
-                    try Task.checkCancellation()
-                    merged = past
+                    let sources = historyRepos(1).sorted(), limit = pullFilter.limit
+                    let age = TimeInterval(max(interval,minimumDelay))
+                    if !reload, let cache = pullCache, cache.usable(repositories:sources,limit:limit,maxAge:age) {
+                        merged = Array(cache.items.prefix(limit))
+                    } else {
+                        let past = try await api.pullBatch(sources,merged:true,limit:limit)
+                        try Task.checkCancellation()
+                        pullCache = HistoryCache(repositories:sources,limit:limit,items:past,fetched:Date())
+                        merged = past
+                    }
 
                 }
                 if visible && tab == 0 {
@@ -357,9 +416,35 @@ enum Command {
                 }
                 if visible && tab == 2 {
                     do {
-                        let recent = try await GitHub.latestRuns { page in
-                            try await api.get(base+"/actions/runs?per_page=100&page="+String(page))
+                        let sources = historyRepos(2), limit = actionFilter.limit
+                        let age = TimeInterval(max(interval,minimumDelay))
+                        var candidates = [Run]()
+                        var pending = [String]()
+                        for source in sources {
+                            if !reload, let cache = runCache[source],
+                               cache.usable(repositories:[source],limit:limit,maxAge:age) {
+                                candidates += cache.items
+                            } else { pending.append(source) }
                         }
+                        // Limit parallel requests to avoid secondary rate limits.
+                        while !pending.isEmpty {
+                            let batch = Array(pending.prefix(4))
+                            pending.removeFirst(batch.count)
+                            let results = try await withThrowingTaskGroup(of:(String,[Run]).self) { group in
+                                for source in batch {
+                                    group.addTask { (source,try await api.recentRuns(source,limit:limit)) }
+                                }
+                                var results = [(String,[Run])]()
+                                for try await result in group { results.append(result) }
+                                return results
+                            }
+                            try Task.checkCancellation()
+                            for (source,items) in results {
+                                runCache[source] = HistoryCache(repositories:[source],limit:limit,items:items,fetched:Date())
+                                candidates += items
+                            }
+                        }
+                        let recent = GitHub.runHistory(candidates,limit:limit)
                         try Task.checkCancellation()
                         let old = runs.first { $0.id == selectedRun }
                         runs = recent
@@ -387,10 +472,11 @@ enum Command {
         if let id { loadRun(id) }
     }
     func loadRun(_ id:Int) {
-        guard let api, !detailBusy else { return }
+        guard let api, !detailBusy, let run = runs.first(where:{ $0.id == id }),
+              historyRepos(2).contains(where:{ $0.lowercased() == run.source.lowercased() }) else { return }
         detailBusy = true
         let needFiles = jobs.isEmpty || runs.first(where: { $0.id == id })?.active != true
-        let path = "/repos/\(repo)/actions/runs/\(id)"
+        let path = "/repos/\(run.source)/actions/runs/\(id)"
         detailTask = Task {
             defer { if !Task.isCancelled { detailBusy = false } }
             do {
@@ -407,7 +493,8 @@ enum Command {
     }
     func perform() {
         guard !readOnly, let action = command, let api, !sending, renewal == nil, !needsLogin else { return }
-        let target = action.target(repo)
+        let target = action.target
+        guard repos.contains(where:{ $0.lowercased() == target.lowercased() }) else { command = nil; return }
         command = nil
         sending = true
         note = ""
@@ -419,6 +506,7 @@ enum Command {
 
             } catch { note = error.localizedDescription }
             sending = false
+            pullCache = nil; runCache = [:]
             work?.cancel()
             busy = false
             refresh(reload:true)

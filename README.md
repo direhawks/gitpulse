@@ -1,10 +1,10 @@
-# GitPulse 1.10.5
+# GitPulse 1.10.6
 
 Dansk menulinjeapp til macOS 13+ på Intel og Apple Silicon.
 
 - **Oversigt** viser åbne PR’er med antal afsluttede checks ud af det samlede antal. Klik på et kort for at se aktive tests og fejl. Afsluttede tests og køen kan foldes ud. Vælg flere repos i Oversigt eller under tandhjulet. Vælg **Følg valgt repo** for at vende tilbage til ét. Menulinjens farve følger de viste PR’er.
 - **Runners** viser navne for hvert valgt repo med egne runners. Hvert repo har sit eget kort med ét lys pr. runner og antal online. To kort kan stå ved siden af hinanden. Hold musen over lyset for at se navnet, eller klik for at åbne hele listen.
-- **Pulls** og **Actions** viser de seneste ti fletninger og kørsler for repoet øverst. GitPulse husker valgene pr. konto. Kørsler med status `skipped` tæller ikke med.
+- **Pulls** og **Actions** viser de seneste 10, 25 eller 50 fletninger og kørsler, enten fra ét repo eller på tværs af alle valgte repos i Oversigt. Resultaterne sorteres samlet efter henholdsvis flettetidspunkt og startdato; fanerne husker begge valg separat pr. konto. Kørsler med status `skipped` tæller ikke med.
 - **Indstillinger** har fanerne Oversigt, Konto og Opdateringer. Her vælger du skrivebeskyttelse og opdatering hver 1, 5, 10, 30, 60 eller 120 sekunder. Ved flere samtidige forespørgsler kan intervallet blive længere. Anslået resttid bygger på mindst tre vellykkede kørsler af samme test i repoets ti senest flettede PR’er. Ellers vises forløbet tid, hvis starttiden kendes.
 
 ![Actions med jobstatus](docs/actions.png)
