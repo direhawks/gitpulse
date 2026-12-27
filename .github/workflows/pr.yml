@@ -63,12 +63,3 @@ jobs:
           PREVIEW=1 bash build.sh
           codesign --verify --deep --strict out/GitPulse.app
           for view in overview settings actions; do test -s "docs/$view.png"; done
-      - name: Gem fiktive skærmbilleder til dokumentation
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: gitpulse-preview
-          path: |
-            docs/overview.png
-            docs/actions.png
-          if-no-files-found: error
-          retention-days: 1
