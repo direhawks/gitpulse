@@ -11,7 +11,7 @@ permissions:
 jobs:
   analyze:
     name: CodeQL (${{ matrix.language }})
-    runs-on: macos-15
+    runs-on: ${{ matrix.language == 'swift' && 'macos-15' || 'ubuntu-24.04' }}
     timeout-minutes: 25
     permissions:
       contents: read
@@ -29,7 +29,7 @@ jobs:
         with:
           languages: ${{ matrix.language }}
       - if: matrix.language == 'swift'
-        run: PREVIEW=1 bash build.sh
+        run: xcrun swiftc -swift-version 5 -parse-as-library -Onone ./*.swift -o "$RUNNER_TEMP/GitPulse-analysis"
       - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
         with:
           category: /language:${{ matrix.language }}
