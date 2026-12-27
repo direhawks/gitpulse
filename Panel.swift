@@ -83,6 +83,8 @@ struct Panel: View {
         .background(settings ? Color(red:0.135,green:0.14,blue:0.16) : Color(red:0.087,green:0.098,blue:0.137))
         .preferredColorScheme(.dark).environment(\.colorScheme,.dark).tint(.mint)
         .onChange(of:m.repo) { _ in selectedPull = nil; selectedJob = nil }
+        .onChange(of:m.pullFilter) { _ in selectedPull = nil }
+        .onChange(of:m.selectedRun) { _ in selectedJob = nil }
         .onChange(of:tab) { _ in selectedPull = nil; selectedJob = nil; m.selectRun(nil); m.changeTab(tab) }
     }
     @ViewBuilder var login: some View {
@@ -187,7 +189,7 @@ struct Panel: View {
                     }.buttonStyle(.plain).help(name).accessibilityValue(selected ? "Valgt" : "Ikke valgt")
                 }
             }.disabled(m.sending || m.repo.isEmpty)
-            Text("Pulls og Actions følger altid repoet øverst i appen.").font(.caption).foregroundStyle(.secondary)
+            Text("Pulls og Actions kan vise ét repo eller alle repos valgt i Oversigt.").font(.caption).foregroundStyle(.secondary)
             if m.interval == 1 { Text("Ved tæt trafik tilpasses intervallet til GitHubs kapacitet.").font(.caption).foregroundStyle(.secondary) }
         }
     }
@@ -268,21 +270,53 @@ extension Panel {
             }
             if let action = m.command {
                 VStack {
-                    Text(action.label+" i "+action.target(m.repo)+"?").lineLimit(3)
+                    Text(action.label+" i "+action.target+"?").lineLimit(3)
                     HStack {
                         Button("Annuller") { m.command = nil }
                         Button("Bekræft") { m.perform() }.disabled(m.sending || m.readOnly)
                     }
                 }.padding(9).background(dark,in:RoundedRectangle(cornerRadius:9))
             }
+            if tab != 0 { historyBar }
             ScrollView {
-                VStack(alignment:.leading,spacing:10) {
+                LazyVStack(alignment:.leading,spacing:10) {
                     if tab == 0 { fleet }
                     if tab == 2 { actions }
                     else { pullList }
                 }.frame(maxWidth:.infinity,alignment:.leading).padding(.trailing,16)
             }.frame(maxHeight:.infinity).id(String(tab)+m.repo)
         }
+    }
+    var historyBar:some View {
+        let filter = m.historyFilter(tab)
+        let limits = HistoryFilter.limits
+        return HStack(spacing:8) {
+            Menu {
+                Button { m.setHistory(tab,scope:HistoryFilter.all) } label: {
+                    if filter.scope == HistoryFilter.all { Label("Alle valgte repos",systemImage:"checkmark") }
+                    else { Text("Alle valgte repos") }
+                }
+                Button { m.setHistory(tab,scope:"") } label: {
+                    if filter.scope.isEmpty { Label("Følg repo øverst",systemImage:"checkmark") }
+                    else { Text("Følg repo øverst") }
+                }
+                Divider()
+                ForEach(m.overviewRepos,id:\.self) { source in
+                    Button { m.setHistory(tab,scope:source) } label: {
+                        if filter.scope == source { Label(m.repoLabel(source),systemImage:"checkmark") }
+                        else { Text(m.repoLabel(source)) }
+                    }
+                }
+            } label: {
+                Label(filter.scope == HistoryFilter.all ? "Alle valgte repos" :
+                      m.repoLabel(filter.scope.isEmpty ? m.repo : filter.scope),systemImage:"square.stack")
+                .lineLimit(1).truncationMode(.middle)
+            }.frame(maxWidth:.infinity).help(m.historyRepos(tab).joined(separator:", "))
+            segments(limits.map(String.init),selection:Binding(
+                get:{ limits.firstIndex(of:m.historyFilter(tab).limit) ?? 0 },
+                set:{ m.setHistory(tab,limit:limits[$0]) }),accent:true)
+                .frame(width:128).accessibilityLabel("Antal seneste resultater")
+        }.disabled(m.sending || m.repo.isEmpty)
     }
     func heading(_ title:String,_ detail:String) -> some View {
         HStack { Text(title); Spacer(); Text(detail) }
@@ -294,9 +328,9 @@ extension Panel {
     }
     @ViewBuilder var pullList:some View {
         let list = tab == 0 ? m.pulls : m.merged
-        if tab != 0 { heading("Senest merged","\(list.count) af 10") }
+        if tab != 0 { heading("Senest merged","\(list.count) af \(m.pullFilter.limit)") }
         if list.isEmpty {
-            Text(m.busy && m.updated == nil ? "Henter…" : (tab == 0 ? "Ingen åbne pull requests" : "Ingen flettede pull requests")).foregroundStyle(.secondary)
+            Text(m.busy && (tab != 0 || m.updated == nil) ? "Henter…" : (tab == 0 ? "Ingen åbne pull requests" : "Ingen flettede pull requests")).foregroundStyle(.secondary)
         }
         ForEach(list) { p in
             let tint:Color = p.signal == .merged ? .purple : (p.signal == .failed ? .red : (p.signal == .ready ? mint : .yellow))
@@ -322,7 +356,7 @@ extension Panel {
                     VStack(alignment:.leading,spacing:4) {
                         Text(p.title).fontWeight(.semibold).lineLimit(2)
                         HStack(spacing:4) {
-                            if tab == 0 {
+                            if tab == 0 || !m.pullFilter.scope.isEmpty {
                                 Text(m.repoLabel(p.source)).foregroundStyle(m.repoColor(p.source)).fontWeight(.semibold)
                                     .truncationMode(.middle).help(p.source)
                             }
@@ -400,7 +434,7 @@ extension Panel {
         }
     }
     @ViewBuilder var actions:some View {
-        heading("Seneste Actions","\(m.runs.count) af 10")
+        heading("Seneste Actions","\(m.runs.count) af \(m.actionFilter.limit)")
         if !m.runIssue.isEmpty { Text(m.runIssue).foregroundStyle(.orange) }
         else if m.runs.isEmpty { Text(m.busy ? "Henter…" : "Ingen kørsler").foregroundStyle(.secondary) }
         ForEach(m.runs) { run in
@@ -417,6 +451,10 @@ extension Panel {
                                   complete:open ? m.jobs.filter { $0.status == "completed" }.count : 0)
                         VStack(alignment:.leading,spacing:4) {
                             Text(run.name ?? "Workflow").fontWeight(.semibold).lineLimit(2)
+                            if !m.actionFilter.scope.isEmpty {
+                                Text(m.repoLabel(run.source)).font(.caption.weight(.semibold))
+                                    .foregroundStyle(m.repoColor(run.source)).lineLimit(1).truncationMode(.middle).help(run.source)
+                            }
                             Text([run.head_branch,run.display_title].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator:" · "))
                                 .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                         }
@@ -433,25 +471,25 @@ extension Panel {
         VStack(alignment:.leading,spacing:8) {
             Text((r.created_at ?? r.updated_at).formatted()+" · "+(r.event ?? "Workflow")).font(.caption).foregroundStyle(.secondary)
             HStack {
-                if r.active { control("Annuller kørsel",.cancel(r.id)) }
+                if r.active { control("Annuller kørsel",.cancel(r.id,r.source)) }
                 else {
-                    if r.failed { control("Genkør fejlede",.failed(r.id,m.repo)) }
-                    control("Genkør alle",.all(r.id))
+                    if r.failed { control("Genkør fejlede",.failed(r.id,r.source)) }
+                    control("Genkør alle",.all(r.id,r.source))
                 }
-                if let workflow = r.workflow_id, let ref = r.head_branch { control("Start ny",.dispatch(workflow,ref)) }
+                if let workflow = r.workflow_id, let ref = r.head_branch { control("Start ny",.dispatch(workflow,ref,r.source)) }
             }
             if m.detailBusy && m.jobs.isEmpty { ProgressView().controlSize(.small) }
             if !m.detailIssue.isEmpty { Text(m.detailIssue).foregroundStyle(.orange) }
             let groups = JobGroups(m.jobs)
-            ForEach(groups.visible) { job in jobRow(job) }
+            ForEach(groups.visible) { job in jobRow(job,source:r.source) }
             if !groups.completed.isEmpty {
                 DisclosureGroup("\(groups.completed.count) afsluttet") {
-                    ForEach(groups.completed) { job in jobRow(job) }
+                    ForEach(groups.completed) { job in jobRow(job,source:r.source) }
                 }
             }
             if !groups.queued.isEmpty {
                 DisclosureGroup("\(groups.queued.count) i kø") {
-                    ForEach(groups.queued) { job in jobRow(job) }
+                    ForEach(groups.queued) { job in jobRow(job,source:r.source) }
                 }
             }
             ForEach(m.artifacts) { file in
@@ -460,7 +498,7 @@ extension Panel {
             external("Åbn kørsel på GitHub",r.html_url)
         }.frame(maxWidth:.infinity,alignment:.leading)
     }
-    @ViewBuilder func jobRow(_ job:Job) -> some View {
+    @ViewBuilder func jobRow(_ job:Job,source:String) -> some View {
         let state = job.conclusion ?? job.status
         let steps = job.steps ?? []
         Button { selectedJob = selectedJob == job.id ? nil : job.id } label: {
@@ -482,7 +520,7 @@ extension Panel {
             }
             HStack {
                 external("Vis log",job.html_url)
-                if job.status == "completed" { control("Genkør job",.job(job.id)) }
+                if job.status == "completed" { control("Genkør job",.job(job.id,source)) }
             }
         }
     }
