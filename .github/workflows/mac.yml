@@ -15,7 +15,7 @@ jobs:
       digest: ${{ steps.verify.outputs.digest }}
       version: ${{ steps.verify.outputs.version }}
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 2
           persist-credentials: false
@@ -47,7 +47,7 @@ jobs:
       VERSION: ${{ needs.verify.outputs.version }}
       DIGEST: ${{ needs.verify.outputs.digest }}
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 2
       - name: Udgiv og kontrollér version
