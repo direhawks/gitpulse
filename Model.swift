@@ -13,11 +13,11 @@ enum Command {
     var label:String {
         switch self {
         case .merge(let p): return "Merge #\(p.number) · \(p.title)"
-        case .failed(let id,_): return "Genkør fejlede jobs i #\(id)"
-        case .all(let id,_): return "Genkør alle jobs i #\(id)"
-        case .job(let id,_): return "Genkør job #\(id) og berørte jobs"
-        case .cancel(let id,_): return "Stop kørsel #\(id)"
-        case .dispatch(_,let ref,_): return "Start en ny kørsel på \(ref)"
+        case .failed(let id,_): return "Rerun failed jobs in #\(id)"
+        case .all(let id,_): return "Rerun all jobs in #\(id)"
+        case .job(let id,_): return "Rerun job #\(id) and dependent jobs"
+        case .cancel(let id,_): return "Cancel run #\(id)"
+        case .dispatch(_,let ref,_): return "Start a new run on \(ref)"
         }
     }
     func send(_ api:GitHub,_ repo:String) async throws {
@@ -114,9 +114,9 @@ enum Command {
     @Published var savePending = false
     @Published var needsLogin = false
     var loginStatus:String {
-        if needsLogin { return "Forbind igen" }
-        if savePending { return "Login er ikke gemt" }
-        return credentials?.refresh == nil ? "Uden automatisk fornyelse" : "Automatisk fornyelse"
+        if needsLogin { return "Reconnect" }
+        if savePending { return "Credentials not saved" }
+        return credentials?.refresh == nil ? "No automatic renewal" : "Automatic renewal"
     }
     private var work:Task<Void,Never>?
     private var loginTask:Task<Void,Never>?
@@ -146,7 +146,7 @@ enum Command {
     private var lastUpdate = Date.distantPast
 
 
-    var version:String { Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "1.10.6" }
+    var version:String { Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "1.10.7" }
 
     @Published var overview:[String] = []
     static let intervals = [1,5,10,30,60,120]
@@ -210,7 +210,7 @@ enum Command {
     private func confirmRejection() {
         if recovery.rejected(at:Date()) { reconnectRequired(); return }
         retryAfter = recovery.verifyAfter ?? Date()
-        error = "Kontrollerer automatisk GitHub-login igen om 30 sek."
+        error = "Automatically retrying GitHub sign-in in 30 seconds."
     }
     private func renewLogin() {
         guard renewal == nil else { return }
@@ -375,7 +375,7 @@ enum Command {
                     if previousPulls != historyRepos(1) || previousRuns != historyRepos(2) { clearHistory() }
                     runCache = runCache.filter { names.contains($0.key) }
                 }
-                guard !repo.isEmpty else { throw Problem("Ingen tilgængelige repositories.") }
+                guard !repo.isEmpty else { throw Problem("No accessible repositories.") }
                 var open = pulls
                 do {
                     open = try await api.pullBatch(overviewRepos)
@@ -501,7 +501,7 @@ enum Command {
         Task {
             do {
                 try await action.send(api,target)
-                note = "GitHub har accepteret handlingen."
+                note = "GitHub accepted the action."
 
 
             } catch { note = error.localizedDescription }
@@ -521,19 +521,19 @@ enum Command {
                 let item = try await Release.latest(api)
                 try Task.checkCancellation()
                 release = item.newer(than:version) ? item : nil
-                updateMessage = release == nil ? "Du har den nyeste version." : "Ny version: "+item.version
-            } catch { if !Task.isCancelled { updateMessage = "Kan ikke søge efter opdateringer. Kontrollér adgang til direhawks/gitpulse." } }
+                updateMessage = release == nil ? "You have the latest version." : "New version: "+item.version
+            } catch { if !Task.isCancelled { updateMessage = "Could not check for updates. Check access to direhawks/gitpulse." } }
         }
     }
     func install() {
         guard let api, let update = release, !sending, renewal == nil, !savePending, update.newer(than:version) else { return }
         sending = true
-        note = "Henter og kontrollerer GitPulse "+update.version+"…"
+        note = "Downloading and verifying GitPulse "+update.version+"…"
         let target = Bundle.main.bundleURL
         Task {
             do {
                 let files = try await update.sources(api)
-                note = "Bygger og tester GitPulse på din Mac…"
+                note = "Building and testing GitPulse on your Mac…"
                 let backup = try await Task.detached {
                     try update.install(files,target:target)
                 }.value
@@ -545,7 +545,7 @@ enum Command {
                     NSApp.terminate(nil)
                 } catch {
                     _ = try FileManager.default.replaceItemAt(target,withItemAt:backup)
-                    throw Problem("Genstart mislykkedes. Den tidligere version er gendannet.")
+                    throw Problem("Restart failed. The previous version has been restored.")
                 }
             } catch { note = error.localizedDescription; sending = false }
         }

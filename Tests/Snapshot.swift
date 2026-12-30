@@ -24,14 +24,14 @@ import AppKit
     let time = ISO8601DateFormatter()
     func sample(_ name:String,_ title:String,_ active:Bool) throws -> Pull {
         let start = time.string(from:Date().addingTimeInterval(-84))
-        let extra = active ? #",{"name":"Mac-build","status":"IN_PROGRESS","startedAt":""# + start + #""},{"name":"Validering","status":"QUEUED"}"# : ""
+        let extra = active ? #",{"name":"Mac-build","status":"IN_PROGRESS","startedAt":""# + start + #""},{"name":"Validation","status":"QUEUED"}"# : ""
         let json = """
         {"number":482,"title":"\(title)","url":"https://github.com/\(name)/pull/482","headRefOid":"abc","headRefName":"feature","baseRefName":"main","isDraft":false,"updatedAt":"2026-01-01T10:00:00Z","mergeable":"MERGEABLE","mergeStateStatus":"CLEAN","commits":{"nodes":[{"commit":{"statusCheckRollup":{"state":"\(active ? "PENDING" : "SUCCESS")","contexts":{"totalCount":\(active ? 4 : 2),"nodes":[{"name":"Unit tests","status":"COMPLETED","conclusion":"SUCCESS","startedAt":"2026-01-01T10:00:00Z","completedAt":"2026-01-01T10:00:38Z"},{"name":"Regression tests","status":"\(active ? "IN_PROGRESS" : "COMPLETED")","startedAt":"\(start)","conclusion":\(active ? "null" : "\"SUCCESS\"")}\(extra)]}}}}]}}
         """
         return try GitHub.decode(Data(json.utf8))
     }
-    let first = try sample(m.repo,"Opdatering af søgefelt",true)
-    let second = try sample(m.repos[1],"Nye indstillinger",false)
+    let first = try sample(m.repo,"Improve search field",true)
+    let second = try sample(m.repos[1],"New settings",false)
     precondition(first.progress == "1/4" && second.progress == "2/2")
     m.pulls = [first,second]
     precondition(first.id != second.id && Command.merge(second).target == second.source)
@@ -53,7 +53,7 @@ import AppKit
     view.cacheDisplay(in:view.bounds,to:rep)
     try rep.representation(using:.png,properties:[:])!.write(to:URL(fileURLWithPath:"out/"+filename+".png"))
     }
-    let many = (1...12).map { Runner(id:$0,name:"langt-runnernavn-\($0)",status:"online",busy:false) }
+    let many = (1...12).map { Runner(id:$0,name:"long-runner-name-\($0)",status:"online",busy:false) }
     let board = RunnerBoard(groups:[RunnerGroup(repo:"team-a/atlas",members:many),
                                    RunnerGroup(repo:"team-b/atlas",members:many),m.groups[2]])
     precondition(board.title(0) == "team-a/atlas" && board.title(1) == "team-b/atlas")
@@ -73,17 +73,17 @@ import AppKit
     m.setHistory(1,scope:HistoryFilter.all,limit:25)
     m.setHistory(2,scope:HistoryFilter.all,limit:50)
     precondition(m.historyRepos(1) == m.overview && m.pullFilter.limit == 25 && m.actionFilter.limit == 50)
-    let merged:Pull = try GitHub.decode(Data(#"{"number":482,"title":"Nye indstillinger","url":"https://github.com/example/gitpulse/pull/482","headRefOid":"abc","headRefName":"feature","baseRefName":"main","isDraft":false,"mergedAt":"2026-01-01T10:00:00Z","updatedAt":"2026-01-01T10:00:00Z"}"#.utf8))
+    let merged:Pull = try GitHub.decode(Data(#"{"number":482,"title":"New settings","url":"https://github.com/example/gitpulse/pull/482","headRefOid":"abc","headRefName":"feature","baseRefName":"main","isDraft":false,"mergedAt":"2026-01-01T10:00:00Z","updatedAt":"2026-01-01T10:00:00Z"}"#.utf8))
     m.merged = [merged]
     try render(Panel(m:m,initialTab:1),"pulls")
-    m.runs = try GitHub.decode(Data(#"[{"id":10,"name":"GitPulse PR","html_url":"https://github.com/example/gitpulse/actions/runs/10","status":"in_progress","head_branch":"build/gitpulse-1.10.6","display_title":"Automatisk loginfornyelse","updated_at":"2026-01-01T10:00:00Z"},{"id":9,"name":"GitPulse udgivelse","html_url":"https://github.com/example/atlas/actions/runs/9","status":"completed","conclusion":"success","head_branch":"main","display_title":"GitPulse 1.10.2","updated_at":"2026-01-01T10:00:00Z"}]"#.utf8))
+    m.runs = try GitHub.decode(Data(#"[{"id":10,"name":"GitPulse PR","html_url":"https://github.com/example/gitpulse/actions/runs/10","status":"in_progress","head_branch":"build/gitpulse-1.10.7","display_title":"Automatic session renewal","updated_at":"2026-01-01T10:00:00Z"},{"id":9,"name":"GitPulse release","html_url":"https://github.com/example/atlas/actions/runs/9","status":"completed","conclusion":"success","head_branch":"main","display_title":"GitPulse 1.10.2","updated_at":"2026-01-01T10:00:00Z"}]"#.utf8))
     precondition(m.runs[0].source == second.source)
     precondition(Command.all(10,second.source).target == second.source &&
                  Command.cancel(10,second.source).target == second.source &&
                  Command.job(2,second.source).target == second.source &&
                  Command.dispatch(1,"main",second.source).target == second.source)
     m.selectedRun = 10
-    m.jobs = try GitHub.decode(Data(#"[{"id":1,"name":"Regression","html_url":"https://github.com","status":"completed","conclusion":"success"},{"id":2,"name":"macOS og lokal opdatering","html_url":"https://github.com","status":"in_progress","runner_name":"macos-15","started_at":"\#(time.string(from:Date().addingTimeInterval(-76)))","steps":[{"number":1,"name":"Build","status":"in_progress"}]},{"id":3,"name":"Starttest","html_url":"https://github.com","status":"queued"}]"#.utf8))
+    m.jobs = try GitHub.decode(Data(#"[{"id":1,"name":"Regression","html_url":"https://github.com","status":"completed","conclusion":"success"},{"id":2,"name":"macOS and local update","html_url":"https://github.com","status":"in_progress","runner_name":"macos-15","started_at":"\#(time.string(from:Date().addingTimeInterval(-76)))","steps":[{"number":1,"name":"Build","status":"in_progress"}]},{"id":3,"name":"Launch test","html_url":"https://github.com","status":"queued"}]"#.utf8))
     let groups = JobGroups(m.jobs)
     precondition(groups.visible.count == 1 && groups.queued.count == 1 && groups.completed.count == 1)
     try render(Panel(m:m,initialTab:2),"actions")

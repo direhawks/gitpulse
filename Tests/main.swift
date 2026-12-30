@@ -77,6 +77,9 @@ func activityTests() throws {
     let success = try sample("SUCCESS"), pending = try sample("PENDING"), failure = try sample("FAILURE")
     let mixed:[Check] = try GitHub.decode(Data(#"[{"status":"COMPLETED","conclusion":"FAILURE"},{"status":"IN_PROGRESS"},{"status":"QUEUED"},{"state":"PENDING"},{"state":"SUCCESS"},{"state":"ERROR"}]"#.utf8))
     precondition(mixed.filter(\.finished).count == 3 && success.progress == nil)
+    precondition(success.summary == "All checks passed")
+    precondition(pending.summary == "Waiting for checks")
+    precondition(failure.summary == "Checks failed")
     precondition(Pull.menu([]) == .idle)
     precondition(Pull.menu([success]) == .ready)
     precondition(Pull.menu([success,pending]) == .waiting)
@@ -330,8 +333,8 @@ func pulseTests() throws {
     let length = TimingHistory(samples).medians["Build"]
     precondition(length == 60)
     let start = Date(timeIntervalSince1970:0)
-    precondition(TimingHistory.clock(start:start,duration:length,now:start.addingTimeInterval(10)) == "≈ 00:50 tilbage")
-    precondition(TimingHistory.clock(start:start,duration:length,now:start.addingTimeInterval(65)) == "01:05 gået")
+    precondition(TimingHistory.clock(start:start,duration:length,now:start.addingTimeInterval(10)) == "≈ 00:50 remaining")
+    precondition(TimingHistory.clock(start:start,duration:length,now:start.addingTimeInterval(65)) == "01:05 elapsed")
     print("Pulse groups and countdown OK")
 }
 try pulseTests()

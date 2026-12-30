@@ -67,13 +67,13 @@ struct GitPulse {
     func popoverDidClose(_ notification:Notification) { model.visible = false }
     func applicationDidFinishLaunching(_ notification: Notification) {
         let menu = NSMenu()
-        let edit = NSMenu(title:"Rediger")
-        let root = menu.addItem(withTitle:"Rediger",action:nil,keyEquivalent:"")
+        let edit = NSMenu(title:"Edit")
+        let root = menu.addItem(withTitle:"Edit",action:nil,keyEquivalent:"")
         root.submenu = edit
-        edit.addItem(withTitle:"Klip",action:#selector(NSText.cut(_:)),keyEquivalent:"x")
-        edit.addItem(withTitle:"Kopiér",action:#selector(NSText.copy(_:)),keyEquivalent:"c")
-        edit.addItem(withTitle:"Sæt ind",action:#selector(NSText.paste(_:)),keyEquivalent:"v")
-        edit.addItem(withTitle:"Vælg alt",action:#selector(NSText.selectAll(_:)),keyEquivalent:"a")
+        edit.addItem(withTitle:"Cut",action:#selector(NSText.cut(_:)),keyEquivalent:"x")
+        edit.addItem(withTitle:"Copy",action:#selector(NSText.copy(_:)),keyEquivalent:"c")
+        edit.addItem(withTitle:"Paste",action:#selector(NSText.paste(_:)),keyEquivalent:"v")
+        edit.addItem(withTitle:"Select All",action:#selector(NSText.selectAll(_:)),keyEquivalent:"a")
         NSApp.mainMenu = menu
         outsideMonitor = NSEvent.addGlobalMonitorForEvents(matching:[.leftMouseDown,.rightMouseDown,.otherMouseDown]) { [weak self] _ in
             self?.dismiss()

@@ -18,7 +18,7 @@ enum Vault {
     static func save(_ token:Credentials) throws {
         let data = try JSONEncoder().encode(token)
         try call("save",data)
-        guard try call("read") == data else { throw Problem("Login kunne ikke bekræftes i Nøglering.") }
+        guard try call("read") == data else { throw Problem("Could not verify credentials in Keychain.") }
         try removeLegacy()
     }
 

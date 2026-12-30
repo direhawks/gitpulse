@@ -10,10 +10,10 @@ struct Problem: LocalizedError {
 }
 
 struct Unauthorized: LocalizedError {
-    var errorDescription:String? { "GitHub afviste forespørgslen (401)." }
+    var errorDescription:String? { "GitHub rejected the request (401)." }
 }
 struct Reconnect: LocalizedError {
-    var errorDescription:String? { "GitHub afviser det gemte login. Forbind igen." }
+    var errorDescription:String? { "GitHub rejected the saved credentials. Please reconnect." }
 }
 
 struct Credentials: Codable {
@@ -28,7 +28,7 @@ struct Credentials: Codable {
     static func stored(_ data:Data) throws -> Credentials {
         if data.first == 123 { return try JSONDecoder().decode(Self.self,from:data) }
         guard let old = String(data:data,encoding:.utf8), !old.isEmpty else {
-            throw Problem("Kunne ikke læse login i Nøglering.")
+            throw Problem("Could not read credentials from Keychain.")
         }
         return Credentials(old)
     }
@@ -116,10 +116,10 @@ struct GitHub {
     static func makeRequest(_ address: String, token: String = "", method: String = "GET",
                         body: [String:String]? = nil) throws -> URLRequest {
         guard let url = URL(string: address), url.scheme == "https",
-              url.host == (token.isEmpty ? "github.com" : "api.github.com") else { throw Problem("Ugyldig adresse.") }
+              url.host == (token.isEmpty ? "github.com" : "api.github.com") else { throw Problem("Invalid address.") }
         var req = URLRequest(url:url,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:20)
         req.httpMethod = method
-        req.setValue("GitPulse/1.10.6",forHTTPHeaderField:"User-Agent")
+        req.setValue("GitPulse/1.10.7",forHTTPHeaderField:"User-Agent")
         req.setValue("application/json",forHTTPHeaderField:"Accept")
         if !token.isEmpty { req.setValue("Bearer "+token,forHTTPHeaderField:"Authorization") }
         if let body, token.isEmpty {
@@ -151,7 +151,7 @@ struct GitHub {
             try Task.checkCancellation()
             let (data,response) = try await send(request)
             try Task.checkCancellation()
-            guard let http = response as? HTTPURLResponse else { throw Problem("GitHub svarede ikke.") }
+            guard let http = response as? HTTPURLResponse else { throw Problem("GitHub did not respond.") }
             return try checked(data,http,oauth:oauth)
         }
         do { return try await fetch(req) }
@@ -178,20 +178,20 @@ struct GitHub {
                 case "authorization_pending","slow_down":
                     guard http.url?.path == "/login/oauth/access_token",
                           http.statusCode == 200 || http.statusCode == 400,
-                          reply?.access_token == nil else { throw Problem("Uventet svar fra GitHub under login.") }
+                          reply?.access_token == nil else { throw Problem("Unexpected response from GitHub during sign-in.") }
                     return data
-                case "device_flow_disabled": throw Problem("Aktivér Enable Device Flow i din OAuth-app på GitHub, og gem ændringen.")
-                case "incorrect_client_credentials","invalid_client": throw Problem("GitHub genkender ikke Client ID. Kopiér det fra din OAuth-app.")
+                case "device_flow_disabled": throw Problem("Enable Device Flow in your GitHub OAuth app and save the change.")
+                case "incorrect_client_credentials","invalid_client": throw Problem("GitHub does not recognize the Client ID. Copy it from your OAuth app.")
                 case "bad_refresh_token","invalid_grant","expired_refresh_token": throw Reconnect()
-                case "access_denied": throw Problem("Du afviste login på GitHub.")
-                case "expired_token","incorrect_device_code": throw Problem("Engangskoden er udløbet eller ugyldig. Start login igen.")
-                default: throw Problem("GitHub afviste login. Kontrollér din OAuth-app og Device Flow.")
+                case "access_denied": throw Problem("You declined authorization on GitHub.")
+                case "expired_token","incorrect_device_code": throw Problem("The device code has expired or is invalid. Sign in again.")
+                default: throw Problem("GitHub rejected sign-in. Check your OAuth app and Device Flow settings.")
                 }
             }
             if http.statusCode == 400 {
                 throw Problem(http.url?.path == "/login/device/code" ?
-                    "GitHub afviste anmodningen om en kode (400). Kontrollér Client ID og Enable Device Flow." :
-                    "GitHub afviste kodebekræftelsen (400). Start login igen.")
+                    "GitHub rejected the code request (400). Check the Client ID and Enable Device Flow." :
+                    "GitHub rejected code verification (400). Sign in again.")
             }
         }
         switch http.statusCode {
@@ -199,11 +199,11 @@ struct GitHub {
         case 401: throw Unauthorized()
         case 403,429:
             if http.value(forHTTPHeaderField:"X-RateLimit-Remaining") == "0" || http.statusCode == 429 {
-                throw Problem("GitHubs API-grænse er nået. Prøv senere.")
+                throw Problem("GitHub's API rate limit has been reached. Try again later.")
             }
-            throw Problem("GitHub afviste adgang (403). Kontrollér rettigheder.")
-        case 405,409,422: throw Problem("Handlingen blev afvist. Kontrollér status og regler på GitHub.")
-        default: throw Problem("GitHub returnerede HTTP \(http.statusCode). Kontrollér adgang og indstillinger.")
+            throw Problem("GitHub denied access (403). Check your permissions.")
+        case 405,409,422: throw Problem("The action was rejected. Check the status and rules on GitHub.")
+        default: throw Problem("GitHub returned HTTP \(http.statusCode). Check access and settings.")
         }
     }
     static func deviceParameters(_ client:String) -> [String:String] {
@@ -212,13 +212,13 @@ struct GitHub {
     static func start(_ client: String) async throws -> Device {
         let data = try await request("https://github.com/login/device/code",method:"POST",
                                      body:deviceParameters(client))
-        guard let device: Device = try? decode(data) else { throw Problem("Kontrollér Client ID og Enable Device Flow på GitHub.") }
+        guard let device: Device = try? decode(data) else { throw Problem("Check the Client ID and Enable Device Flow on GitHub.") }
         return device
     }
     static func renew(_ client:String, _ refresh:String) async throws -> Credentials {
         let reply:Grant = try decode(await request("https://github.com/login/oauth/access_token",method:"POST",
             body:["client_id":client,"grant_type":"refresh_token","refresh_token":refresh]))
-        guard let next = reply.credentials else { throw Problem("GitHub kunne ikke forny login.") }
+        guard let next = reply.credentials else { throw Problem("GitHub could not renew the session.") }
         return next
     }
     static func wait(_ client: String, _ d: Device) async throws -> Credentials {
@@ -232,11 +232,11 @@ struct GitHub {
             switch g.error {
             case "authorization_pending": continue
             case "slow_down": delay = max(delay+5,g.interval ?? 0)
-            case "access_denied": throw Problem("Login blev afvist.")
-            default: throw Problem("Koden er udløbet eller ugyldig. Prøv igen.")
+            case "access_denied": throw Problem("Sign-in was denied.")
+            default: throw Problem("The code has expired or is invalid. Try again.")
             }
         }
-        throw Problem("Koden er udløbet.")
+        throw Problem("The code has expired.")
     }
     func get<T:Decodable>(_ path: String) async throws -> T {
         try Self.decode(await Self.request("https://api.github.com"+path,token:token))
@@ -254,6 +254,6 @@ struct GitHub {
     func merge(_ repo:String, _ pull:Pull) async throws {
         let result: MergeResult = try Self.decode(await Self.request("https://api.github.com/repos/\(repo)/pulls/\(pull.number)/merge",
             token:token,method:"PUT",body:["sha":pull.headRefOid]))
-        if !result.merged { throw Problem("PR kunne ikke flettes.") }
+        if !result.merged { throw Problem("The pull request could not be merged.") }
     }
 }

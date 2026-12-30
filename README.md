@@ -1,26 +1,28 @@
-# GitPulse 1.10.6
+# GitPulse 1.10.7
 
-Dansk menulinjeapp til macOS 13+ på Intel og Apple Silicon.
+A lightweight macOS menu bar app for monitoring GitHub repositories. Supports macOS 13 or later on Apple Silicon and Intel.
 
-- **Oversigt** viser åbne PR’er med antal afsluttede checks ud af det samlede antal. Klik på et kort for at se aktive tests og fejl. Afsluttede tests og køen kan foldes ud. Vælg flere repos i Oversigt eller under tandhjulet. Vælg **Følg valgt repo** for at vende tilbage til ét. Menulinjens farve følger de viste PR’er.
-- **Runners** viser navne for hvert valgt repo med egne runners. Hvert repo har sit eget kort med ét lys pr. runner og antal online. To kort kan stå ved siden af hinanden. Hold musen over lyset for at se navnet, eller klik for at åbne hele listen.
-- **Pulls** og **Actions** viser de seneste 10, 25 eller 50 fletninger og kørsler, enten fra ét repo eller på tværs af alle valgte repos i Oversigt. Resultaterne sorteres samlet efter henholdsvis flettetidspunkt og startdato; fanerne husker begge valg separat pr. konto. Kørsler med status `skipped` tæller ikke med.
-- **Indstillinger** har fanerne Oversigt, Konto og Opdateringer. Her vælger du skrivebeskyttelse og opdatering hver 1, 5, 10, 30, 60 eller 120 sekunder. Ved flere samtidige forespørgsler kan intervallet blive længere. Anslået resttid bygger på mindst tre vellykkede kørsler af samme test i repoets ti senest flettede PR’er. Ellers vises forløbet tid, hvis starttiden kendes.
+## Features
 
-![Actions med jobstatus](docs/actions.png)
+- Live pull request status, checks, and estimated completion times
+- GitHub Actions history, job details, and logs
+- Self-hosted runner status across multiple repositories
+- Configurable refresh interval and read-only mode
+- GitHub sign-in with credentials stored in macOS Keychain
 
 ## Installation
 
-Fra 1.10.2 kan du vælge **Opdater** til 1.10.3. Ved ny installation hentes [installationspakken](https://github.com/direhawks/gitpulse/releases/latest). Pak den ud i Programmer. Appen er ikke notariseret af Apple.
+1. Download the [installation package](https://github.com/direhawks/gitpulse/releases/tag/v1.10.3) and move GitPulse to Applications.
+2. [Register a GitHub OAuth app](https://github.com/settings/applications/new), using this repository URL for the homepage and callback URL. Enable **Device Flow**.
+3. Enter the OAuth app's public Client ID in GitPulse and sign in. Never enter a client secret or a personal access token.
+4. Choose **Update** in GitPulse to install the latest version.
 
-Derefter læser GitPulse `VERSION` fra `main`. Ved **Opdater** hentes kun programfiler fra det udgivne tag. GitPulse kontrollerer udgivelsens GitHub Actions-job og SHA-256, bygger på din Mac, tester og genstarter. Installér om nødvendigt Apples Command Line Tools én gang med `xcode-select --install`. Ved fejl i byg eller kontrol beholdes den nuværende app. Hvis udgivelsesjobbet er udløbet, kan du bygge manuelt fra tagget. macOS kan bede om adgang til Nøglering efter et skift.
+GitPulse is not notarized. Updates are verified against the published GitHub Actions build and compiled locally on your Mac. Install Apple's Command Line Tools if needed: `xcode-select --install`.
 
-Fra 1.10.1 bruger GitPulse samme post direkte i Nøglering. Ved fejl -25308 beder GitPulse selv om adgang. Hvis Nøglering er låst, kan du låse den op og prøve igen. Ved næste login beder GitPulse om `offline_access` til automatisk fornyelse. Se status under **Indstillinger → Konto**. Ved en kortvarig afvisning uden fornyelsesnøgle kontrolleres login igen efter mindst 30 sekunder. Ved tilbagekaldt adgang kan du vælge **Forbind igen**. De to seneste opdateringspakker bevares sammen med hele versionshistorikken.
+GitPulse requests the GitHub `repo` scope, which grants read and write access to accessible repositories, including private repositories. Read-only mode disables write actions within GitPulse.
 
-Opret en [OAuth-app](https://github.com/settings/applications/new) med repoets URL som hjemmeside og callback. Aktivér **Enable Device Flow**. Indsæt kun Client ID i GitPulse. OAuth-tilladelsen `repo` giver læse- og skriveadgang, også til private repos. Tokenet gemmes i Nøglering. Skrivebeskyttelse gælder lokalt i appen.
+## Development
 
-## Udvikling
+Clone the repository and run `bash build.sh` on macOS with Apple's Command Line Tools. The app is created at `out/GitPulse.app`.
 
-Kør `bash build.sh` på en Mac med Apples udviklerværktøjer. Appen bygges i `out/GitPulse.app`. Tilføj `PREVIEW=1` for lokale skærmbilleder.
-
-PR’er testes på Linux. Når repoet er offentligt, tester GitHub også macOS-versionen med en isoleret nøglering, starttest og lokal opdatering. 1.10.3 er sidste installationspakke. Nye udgivelser får et tag og versionsnoter uden nye apppakker.
+See [releases](https://github.com/direhawks/gitpulse/releases) for version history and [SECURITY.md](SECURITY.md) for security reporting.

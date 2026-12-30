@@ -117,13 +117,13 @@ struct Pull:Decodable,Identifiable {
     }
     var summary:String {
         if mergedAt != nil { return "Merged" }
-        if conflict { return "Konflikter" }
-        if signal == .failed { return "Checks fejlet" }
-        if isDraft { return "Kladde" }
-        if signal == .waiting { return checks.first(where: { $0.status == "IN_PROGRESS" }).map { $0.title+" kører" } ?? "Afventer checks" }
-        if signal == .ready { return rollup == nil ? "Klar til merge" : "Alle checks godkendt" }
-        if mergeStateStatus == "BEHIND" { return "Grenen skal opdateres" }
-        return "Afventer godkendelse"
+        if conflict { return "Conflicts" }
+        if signal == .failed { return "Checks failed" }
+        if isDraft { return "Draft" }
+        if signal == .waiting { return checks.first(where: { $0.status == "IN_PROGRESS" }).map { $0.title+" running" } ?? "Waiting for checks" }
+        if signal == .ready { return rollup == nil ? "Ready to merge" : "All checks passed" }
+        if mergeStateStatus == "BEHIND" { return "Branch needs updating" }
+        return "Awaiting review"
     }
     static func menu(_ open:[Pull]) -> Signal {
         for s in [Signal.failed,.waiting,.ready] where open.contains(where: { $0.signal == s }) { return s }
@@ -168,7 +168,7 @@ extension GitHub {
                 let (repo,cursor) = pair
                 let alias = "r"+String(i)
                 let parts = repo.split(separator:"/")
-                guard parts.count == 2, repo.range(of:"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$",options:.regularExpression) != nil else { throw Problem("Ugyldigt repository.") }
+                guard parts.count == 2, repo.range(of:"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$",options:.regularExpression) != nil else { throw Problem("Invalid repository.") }
                 fields.append("""
               \(alias): repository(owner:"\(parts[0])",name:"\(parts[1])") {
                 pullRequests(first:20,states:[\(merged ? "MERGED" : "OPEN")],orderBy:{field:UPDATED_AT,direction:DESC} \(cursor)) {
@@ -193,7 +193,7 @@ extension GitHub {
             for (i,pair) in group.enumerated() {
                 guard let project = reply.data?["r"+String(i)] ?? nil,
                       project.pullRequests.nodes.allSatisfy({ $0.source.lowercased() == pair.0.lowercased() }) else {
-                    throw Problem("Kunne ikke hente PR’er fra "+pair.0+". "+(reply.errors?.first?.message ?? ""))
+                    throw Problem("Could not fetch pull requests from "+pair.0+". "+(reply.errors?.first?.message ?? ""))
                 }
                 let page = project.pullRequests
                 result += page.nodes.filter { seen.insert($0.id).inserted }
@@ -271,7 +271,7 @@ extension GitHub {
             try await get("/repos/\(repo)/actions/runs?per_page=100&page=\(page)")
         }
         guard runs.allSatisfy({ $0.source.lowercased() == repo.lowercased() }) else {
-            throw Problem("Kunne ikke bekræfte kørsler fra "+repo+".")
+            throw Problem("Could not verify runs from "+repo+".")
         }
         return runs
     }
@@ -324,14 +324,14 @@ struct TimingHistory {
         }
     }
     static func clock(start:Date?, duration:TimeInterval?, now:Date) -> String {
-        guard let start else { return "Kører" }
+        guard let start else { return "Running" }
         if let duration {
             let finish = start.addingTimeInterval(duration)
             if finish > now {
-                return "≈ "+Check.elapsed(start:now,end:finish,active:false,now:now)+" tilbage"
+                return "≈ "+Check.elapsed(start:now,end:finish,active:false,now:now)+" remaining"
             }
         }
-        return Check.elapsed(start:start,end:nil,active:true,now:now)+" gået"
+        return Check.elapsed(start:start,end:nil,active:true,now:now)+" elapsed"
     }
 }
 

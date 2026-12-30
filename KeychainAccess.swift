@@ -8,7 +8,7 @@ enum KeychainAccess {
             return try foreground()
         }
         if status == errSecItemNotFound && (operation == "read" || operation == "remove") { return nil }
-        guard status == errSecSuccess else { throw Problem("Nøglering kunne ikke tilgås (\(status)).") }
+        guard status == errSecSuccess else { throw Problem("Could not access Keychain (\(status)).") }
         return data
     }
 
@@ -27,7 +27,7 @@ enum KeychainAccess {
             attributes[kSecReturnData as String] = true
             status = SecItemCopyMatching(attributes as CFDictionary,&result)
         case "save":
-            guard let value, !value.isEmpty else { throw Problem("Login mangler.") }
+            guard let value, !value.isEmpty else { throw Problem("Credentials are missing.") }
             attributes[key] = value
             attributes[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
             status = SecItemAdd(attributes as CFDictionary,nil)
@@ -35,13 +35,13 @@ enum KeychainAccess {
                 status = SecItemUpdate(query as CFDictionary,[key:value] as CFDictionary)
             }
         case "remove": status = SecItemDelete(query as CFDictionary)
-        default: throw Problem("Ukendt handling i Nøglering.")
+        default: throw Problem("Unknown Keychain operation.")
         }
         if status == errSecInteractionNotAllowed {
-            throw Problem("Lås din login-nøglering op, og prøv igen.")
+            throw Problem("Unlock your login keychain and try again.")
         }
         if status == errSecItemNotFound && operation != "save" { return nil }
-        guard status == errSecSuccess else { throw Problem("Nøglering afviste adgang (\(status)).") }
+        guard status == errSecSuccess else { throw Problem("Keychain denied access (\(status)).") }
         return result as? Data
     }
 }
