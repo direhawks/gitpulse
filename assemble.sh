@@ -12,10 +12,11 @@ for n in 16 32 128 256 512; do
   sips -z "$((n*2))" "$((n*2))" Icon.png --out "$tmp/AppIcon.iconset/icon_${n}x${n}@2x.png" >/dev/null
 done
 iconutil -c icns "$tmp/AppIcon.iconset" -o "$res/AppIcon.icns"
-cp assemble.sh Fonts/Poppins-Bold.ttf Fonts/OFL.txt "$res/"
+cp Fonts/Poppins-Bold.ttf Fonts/OFL.txt "$res/"
 cat > "$app/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
+<key>CFBundleDevelopmentRegion</key><string>en</string>
 <key>CFBundleName</key><string>GitPulse</string>
 <key>CFBundleExecutable</key><string>GitPulse</string>
 <key>CFBundleIdentifier</key><string>dk.direhawks.GitPulse</string>
