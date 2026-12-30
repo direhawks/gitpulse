@@ -70,7 +70,7 @@ struct Panel: View {
                         .alert("Update and restart GitPulse?",isPresented:$askUpdate) {
                             Button("Cancel",role:.cancel) {}
                             Button("Update") { settings = false; m.install() }
-                        } message: { Text("Version "+release.version+" will be downloaded from direhawks/gitpulse and built on your Mac using Apple's Command Line Tools.") }
+                        } message: { Text("Version "+release.version+" will be downloaded from GitHub, verified and installed.") }
                 }
                 if !m.account.isEmpty {
                     Button { m.refresh(reload:true) } label: { Image(systemName:"arrow.clockwise") }

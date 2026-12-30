@@ -94,25 +94,23 @@ struct Release:Decodable {
         else { throw Problem("The release has not been verified by GitHub Actions yet. Try again later.") }
         return (build.id,sha)
     }
-    func sources(_ api:GitHub) async throws -> [String:Data] {
-        let (build,sha) = try await releaseBuild(api)
-        let jobs = try await api.jobList(Self.repo+"/actions/runs/"+String(build))
-        let tree:Tree = try await api.get(Self.repo+"/git/trees/"+sha+"?recursive=1")
-        var files:[String:Data] = [:]
-        for file in try tree.inputs() {
-            try Task.checkCancellation()
-            let blob:Blob = try await api.get(Self.repo+"/git/blobs/"+file.sha)
-            let data = try blob.bytes()
-            guard data.count == file.size else { throw Problem("Incomplete application file.") }
-            files[file.path] = data
+    func verifiedPackage(_ bytes:Data, jobs:[Job]) throws -> Data {
+        guard !bytes.isEmpty, bytes.count <= 50000000,
+              publication(jobs,digest:"zip-sha256:" + (try Self.hash(bytes))) else {
+            throw Problem("Package verification failed. Your app is unchanged.")
         }
-        let digest = try Self.digest(files)
-        guard files["VERSION"] == Data((version+"\n").utf8), publication(jobs,digest:"sha256:"+digest) else {
-            throw Problem("The source code does not match the verified release. The update has been stopped.")
-        }
-        return files
+        return bytes
     }
     #if os(macOS)
+    func package(_ api:GitHub) async throws -> Data {
+        guard Self.valid(version), tag_name == "v"+version else { throw Problem("Invalid version.") }
+        let (build,_) = try await releaseBuild(api)
+        let jobs = try await api.jobList(Self.repo+"/actions/runs/"+String(build))
+        let url = URL(string:"https://github.com/direhawks/gitpulse/releases/download/"+tag_name+"/GitPulse-"+version+".zip")!
+        let (bytes,response) = try await URLSession.shared.data(from:url)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw Problem("Package unavailable.") }
+        return try verifiedPackage(bytes,jobs:jobs)
+    }
     static func run(_ exe:String,_ args:[String], in directory:URL? = nil) throws {
         let p = Process()
         p.executableURL = URL(fileURLWithPath:exe)
@@ -149,17 +147,11 @@ struct Release:Decodable {
         _ = try fm.replaceItemAt(target,withItemAt:app,backupItemName:backup,options:[.usingNewMetadataOnly,.withoutDeletingBackupItem])
         return parent.appendingPathComponent(backup)
     }
-    func install(_ files:[String:Data],target:URL) throws -> URL {
-        let builder = target.appendingPathComponent("Contents/Resources/assemble.sh")
-        do { try Self.run("/usr/bin/xcrun",["--find","swiftc"]) }
-        catch { throw Problem("Install Apple's Command Line Tools with xcode-select --install in Terminal, then try again.") }
-        return try Self.replace(version:version,target:target) { stage in
-            let source = stage.appendingPathComponent("source")
-            try FileManager.default.createDirectory(at:source.appendingPathComponent("Fonts"),withIntermediateDirectories:true)
-            for (name,data) in files { try data.write(to:source.appendingPathComponent(name),options:.withoutOverwriting) }
-            // Only run the builder shipped with the installed app.
-            do { try Self.run("/bin/bash",[builder.path,stage.appendingPathComponent("GitPulse.app").path],in:source) }
-            catch { throw Problem("The local build failed. Check Apple's Command Line Tools. Your app is unchanged.") }
+    func install(_ bytes:Data,target:URL) throws -> URL {
+        try Self.replace(version:version,target:target) { stage in
+            let zip = stage.appendingPathComponent("update.zip")
+            try bytes.write(to:zip,options:.withoutOverwriting)
+            try Self.run("/usr/bin/ditto",["-x","-k",zip.path,stage.path])
         }
     }
     #endif

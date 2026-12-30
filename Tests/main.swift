@@ -7,10 +7,12 @@ import FoundationNetworking
 if CommandLine.arguments.count == 3 {
     let a = CommandLine.arguments
     let target = URL(fileURLWithPath:a[2])
-    let files = try localSources()
+    let zip = target.deletingLastPathComponent().appendingPathComponent("test.zip")
+    try Release.run("/usr/bin/ditto",["-c","-k","--keepParent",target.path,zip.path])
+    let files = try Data(contentsOf:zip)
     let rebuilt = try Release(tag_name:"v"+a[1]).install(files,target:target)
     precondition(FileManager.default.fileExists(atPath:rebuilt.path))
-    print("Local rebuild and backup OK")
+    print("Package installation and backup OK")
     exit(0)
 }
 
@@ -98,6 +100,11 @@ func activityTests() throws {
     let digest = try Release.digest(files)
     if let expected = ProcessInfo.processInfo.environment["EXPECTED_SOURCE_SHA"] { precondition(expected == digest) }
     let job = Job(id:1,name:"GitPulse v1.10 sha256:"+digest,html_url:"",status:"completed",steps:nil,runner_name:nil,conclusion:"success",started_at:nil,completed_at:nil)
+    let bytes = Data("test package".utf8)
+    let checksum = try Release.hash(bytes)
+    let binary = Job(id:2,name:"GitPulse v1.10 zip-sha256:"+checksum,html_url:"",status:"completed",steps:nil,runner_name:nil,conclusion:"success",started_at:nil,completed_at:nil)
+    _ = try release.verifiedPackage(bytes,jobs:[binary])
+    do { _ = try release.verifiedPackage(bytes+Data([0]),jobs:[binary]); fatalError() } catch is Problem {}
     files["App.swift"] = Data("modified".utf8)
     let changed = try Release.digest(files)
     precondition(release.publication([job],digest:"sha256:"+digest) && !release.publication([job],digest:"sha256:"+changed))

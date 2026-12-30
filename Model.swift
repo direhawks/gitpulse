@@ -532,8 +532,8 @@ enum Command {
         let target = Bundle.main.bundleURL
         Task {
             do {
-                let files = try await update.sources(api)
-                note = "Building and testing GitPulse on your Mac…"
+                let files = try await update.package(api)
+                note = "Installing GitPulse…"
                 let backup = try await Task.detached {
                     try update.install(files,target:target)
                 }.value
