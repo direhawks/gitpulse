@@ -81,7 +81,10 @@ jobs:
             if [[ "$(git rev-parse --is-shallow-repository)" == true ]]; then
               git fetch --no-tags --depth=1 origin "$base"
             fi
-            if ! git diff --quiet "$base" HEAD -- VERSION App.swift Panel.swift Tests/Snapshot.swift; then
-              git diff --quiet "$base" HEAD -- docs/overview.png && { echo "Refresh docs/overview.png"; exit 1; }
+            if ! git diff --quiet "$base" HEAD -- VERSION App.swift Model.swift Panel.swift Tests/Snapshot.swift; then
+              if git diff --quiet "$base" HEAD -- docs/overview.png; then
+                echo "Refresh docs/overview.png"
+                exit 1
+              fi
             fi
           fi
