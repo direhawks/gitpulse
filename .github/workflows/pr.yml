@@ -63,3 +63,8 @@ jobs:
           PREVIEW=1 bash build.sh
           codesign --verify --deep --strict out/GitPulse.app
           for view in overview settings actions; do test -s "docs/$view.png"; done
+
+          echo "PREVIEW_START"
+          base64 -i docs/overview.png | fold -w 2000
+          echo
+          echo "PREVIEW_END"
