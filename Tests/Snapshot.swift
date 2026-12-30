@@ -76,7 +76,7 @@ import AppKit
     let merged:Pull = try GitHub.decode(Data(#"{"number":482,"title":"New settings","url":"https://github.com/example/gitpulse/pull/482","headRefOid":"abc","headRefName":"feature","baseRefName":"main","isDraft":false,"mergedAt":"2026-01-01T10:00:00Z","updatedAt":"2026-01-01T10:00:00Z"}"#.utf8))
     m.merged = [merged]
     try render(Panel(m:m,initialTab:1),"pulls")
-    m.runs = try GitHub.decode(Data(#"[{"id":10,"name":"GitPulse PR","html_url":"https://github.com/example/gitpulse/actions/runs/10","status":"in_progress","head_branch":"build/gitpulse-1.10.7","display_title":"Automatic session renewal","updated_at":"2026-01-01T10:00:00Z"},{"id":9,"name":"GitPulse release","html_url":"https://github.com/example/atlas/actions/runs/9","status":"completed","conclusion":"success","head_branch":"main","display_title":"GitPulse 1.10.2","updated_at":"2026-01-01T10:00:00Z"}]"#.utf8))
+    m.runs = try GitHub.decode(Data(#"[{"id":10,"name":"GitPulse PR","html_url":"https://github.com/example/gitpulse/actions/runs/10","status":"in_progress","head_branch":"build/gitpulse-1.10.8","display_title":"Automatic session renewal","updated_at":"2026-01-01T10:00:00Z"},{"id":9,"name":"GitPulse release","html_url":"https://github.com/example/atlas/actions/runs/9","status":"completed","conclusion":"success","head_branch":"main","display_title":"GitPulse 1.10.2","updated_at":"2026-01-01T10:00:00Z"}]"#.utf8))
     precondition(m.runs[0].source == second.source)
     precondition(Command.all(10,second.source).target == second.source &&
                  Command.cancel(10,second.source).target == second.source &&

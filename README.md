@@ -1,4 +1,4 @@
-# GitPulse 1.10.7
+# GitPulse 1.10.8
 
 A lightweight macOS menu bar app for monitoring GitHub repositories. Supports macOS 13 or later on Apple Silicon and Intel.
 

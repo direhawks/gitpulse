@@ -24,6 +24,8 @@ struct GitPulse {
             precondition(Bundle.main.url(forResource:"AppIcon",withExtension:"icns") != nil)
             _ = NSApplication.shared
             NSApp.setActivationPolicy(.accessory)
+            let status = AppDelegate()
+            status.verifyStatusItemGeometry()
             let model = Model()
             model.client = "0123456789abcdefghij"
             precondition(model.valid)
@@ -52,7 +54,7 @@ struct GitPulse {
 }
 
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
-    private let item = NSStatusBar.system.statusItem(withLength: 22)
+    private let item = NSStatusBar.system.statusItem(withLength: 18)
     private let pop = NSPopover()
     private let model = Model()
     private var outsideMonitor:Any?
@@ -99,6 +101,13 @@ struct GitPulse {
         model.visible = true
         model.refresh()
     }
+    func verifyStatusItemGeometry() {
+        defer { NSStatusBar.system.removeStatusItem(item) }
+        update(.labelColor)
+        precondition(item.length == 18)
+        precondition(item.button?.image?.size == NSSize(width:18,height:18))
+        precondition(item.button?.imageScaling == .scaleNone)
+    }
     func update(_ color:NSColor) {
         let image = NSImage(size:NSSize(width:18,height:18),flipped:true) { _ in
             color.setStroke()
@@ -116,6 +125,7 @@ struct GitPulse {
             return true
         }
         image.isTemplate = color == .labelColor
+        item.button?.imageScaling = .scaleNone
         item.button?.image = image
         item.button?.toolTip = "GitPulse · " + model.repo
     }

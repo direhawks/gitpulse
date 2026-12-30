@@ -6,6 +6,9 @@ on:
     branches: [main]
   schedule:
     - cron: '7 4 * * 2'
+concurrency:
+  group: codeql-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -28,8 +31,9 @@ jobs:
       - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
         with:
           languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.language == 'swift' && 'manual' || 'none' }}
       - if: matrix.language == 'swift'
-        run: xcrun swiftc -swift-version 5 -parse-as-library -Onone ./*.swift -o "$RUNNER_TEMP/GitPulse-analysis"
+        run: xcrun swiftc -c -whole-module-optimization -swift-version 5 -parse-as-library -Onone ./*.swift -o "$RUNNER_TEMP/GitPulse-analysis.o"
       - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
         with:
           category: /language:${{ matrix.language }}

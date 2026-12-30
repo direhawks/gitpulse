@@ -62,15 +62,29 @@ jobs:
         run: |
           grep -Fq '](docs/overview.png)' README.md
           test -s docs/overview.png
+          PREVIEW=1 bash build.sh
+          codesign --verify --deep --strict out/GitPulse.app
+          for view in overview settings actions; do test -s "docs/$view.png"; done
+      - name: Upload anonymous preview for README refresh
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: gitpulse-readme-preview
+          path: |
+            docs/overview.png
+            docs/actions.png
+          retention-days: 1
+          if-no-files-found: error
+      - name: Require refreshed committed README preview
+        run: |
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             base=$(jq -r '.pull_request.base.sha' "$GITHUB_EVENT_PATH")
             if [[ "$(git rev-parse --is-shallow-repository)" == true ]]; then
               git fetch --no-tags --depth=1 origin "$base"
             fi
-            if ! git diff --quiet "$base" HEAD -- VERSION Panel.swift Tests/Snapshot.swift; then
-              git diff --quiet "$base" HEAD -- docs/overview.png && { echo "Refresh docs/overview.png"; exit 1; }
+            if ! git diff --quiet "$base" HEAD -- VERSION App.swift Model.swift Panel.swift Tests/Snapshot.swift; then
+              if git diff --quiet "$base" HEAD -- docs/overview.png; then
+                echo "Refresh docs/overview.png"
+                exit 1
+              fi
             fi
           fi
-          PREVIEW=1 bash build.sh
-          codesign --verify --deep --strict out/GitPulse.app
-          for view in overview settings actions; do test -s "docs/$view.png"; done
