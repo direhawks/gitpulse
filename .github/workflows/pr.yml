@@ -60,6 +60,17 @@ jobs:
           persist-credentials: false
       - name: Byg til Intel og Apple Silicon, test start, nøglering, opdatering og visninger
         run: |
+          grep -Fq '](docs/overview.png)' README.md
+          test -s docs/overview.png
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            base=$(jq -r '.pull_request.base.sha' "$GITHUB_EVENT_PATH")
+            if [[ "$(git rev-parse --is-shallow-repository)" == true ]]; then
+              git fetch --no-tags --depth=1 origin "$base"
+            fi
+            if ! git diff --quiet "$base" HEAD -- VERSION Panel.swift Tests/Snapshot.swift; then
+              git diff --quiet "$base" HEAD -- docs/overview.png && { echo "Refresh docs/overview.png"; exit 1; }
+            fi
+          fi
           PREVIEW=1 bash build.sh
           codesign --verify --deep --strict out/GitPulse.app
           for view in overview settings actions; do test -s "docs/$view.png"; done

@@ -1,0 +1,31 @@
+name: Retire legacy disk images
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/legacy-installers.yml]
+permissions:
+  contents: write
+jobs:
+  cleanup:
+    if: github.repository == 'direhawks/gitpulse'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Verify both ZIPs before retiring legacy DMGs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY/releases"
+          for v in 1.10.7 1.10.3; do
+            gh api "$repo/tags/v$v" | jq -e --arg zip "GitPulse-$v.zip" 'any(.assets[]; .name==$zip and .state=="uploaded" and .size>0)' >/dev/null
+          done
+          for pair in 1.0/906930162 1.1/906961745 1.2/907192347; do
+            v=${pair%/*}
+            id=${pair#*/}
+            asset="GitPulse-$v.dmg"
+            release=$(gh api "$repo/tags/v$v")
+            if jq -e --arg name "$asset" --argjson id "$id" 'any(.assets[]; .id==$id and .name==$name)' <<< "$release" >/dev/null; then
+              gh api -X DELETE "$repo/assets/$id"
+            fi
+            gh api "$repo/tags/v$v" | jq -e --arg name "$asset" 'all(.assets[]; .name!=$name)' >/dev/null
+          done

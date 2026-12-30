@@ -2,6 +2,8 @@
 
 A lightweight macOS menu bar app for monitoring GitHub repositories. Supports macOS 13 or later on Apple Silicon and Intel.
 
+![GitPulse showing pull request checks and runner status](docs/overview.png)
+
 ## Features
 
 - Live pull request status, checks, and estimated completion times
