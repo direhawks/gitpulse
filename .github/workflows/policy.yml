@@ -1,0 +1,30 @@
+name: Repository policy
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  policy:
+    name: Repository policy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check new commit privacy
+        if: github.event_name == 'pull_request' && !github.event.repository.private
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          if ! git log --format='%ae%n%ce' "$BASE..$HEAD" | awk 'tolower($0) !~ /(@users[.]noreply[.]github[.]com|^noreply@github[.]com)$/ {bad=1} END {exit bad}'; then
+            echo "::error::Use a GitHub noreply address for new public commits."
+            exit 1
+          fi
+      - name: Check workflow permissions, pins and tracked files
+        run: /usr/bin/python3 -I .github/check_policy.py
